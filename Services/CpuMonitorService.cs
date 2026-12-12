@@ -93,10 +93,14 @@ public sealed class CpuMonitorService : IMonitorService
             float maxClock = 0;
             float fallbackTemp = 0;
             float fallbackPower = 0;
+            bool tempAvailable = false;
 
             foreach (var sensor in hw.Sensors)
             {
                 if (sensor.Value is not { } val) continue;
+
+                if (sensor.SensorType == SensorType.Temperature)
+                    tempAvailable = true;
 
                 switch (sensor.SensorType)
                 {
@@ -158,6 +162,11 @@ public sealed class CpuMonitorService : IMonitorService
             if (maxClock > 0) Data.Clock = maxClock;
             if (Data.Temperature == 0 && fallbackTemp > 0) Data.Temperature = fallbackTemp;
             if (Data.PackagePower == 0 && fallbackPower > 0) Data.PackagePower = fallbackPower;
+
+            // No temperature sensor has a value and package power is zero: the
+            // MSR read path (PawnIO driver) is not providing data. Surface a
+            // warning pointing the user at the driver.
+            Data.NeedsPawnIo = !tempAvailable && Data.PackagePower == 0;
 
             break;
         }

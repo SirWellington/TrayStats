@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Navigation;
 using System.Windows.Threading;
 using TrayStats.Helpers;
 using TrayStats.Models;
@@ -716,6 +717,15 @@ public partial class DashboardPopup : Window
     private void CpuRow_Click(object sender, MouseButtonEventArgs e)
     {
         ViewModel?.ToggleCpuDetailCommand.Execute(null);
+    }
+
+    private void PawnIoLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.ToString()) { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void GpuItem_Click(object sender, MouseButtonEventArgs e)

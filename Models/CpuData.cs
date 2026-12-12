@@ -22,5 +22,12 @@ public partial class CpuData : ObservableObject
     [ObservableProperty] private int _coreCount;
     [ObservableProperty] private int _threadCount;
 
+    /// <summary>
+    /// True when no CPU temperature sensor reports a value and package power is
+    /// zero, which is the state of a system without the PawnIO driver installed
+    /// (this build of LibreHardwareMonitorLib reads MSRs through it).
+    /// </summary>
+    [ObservableProperty] private bool _needsPawnIo;
+
     public List<CpuCoreData> Cores { get; set; } = new();
 }

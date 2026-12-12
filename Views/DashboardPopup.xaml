@@ -263,14 +263,38 @@
                             Values="{Binding CpuValues}"
                             StrokeColor="#FF4CAF50" MinValue="0" MaxValue="100"/>
 
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center"
-                                   Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                                    Foreground="{DynamicResource TextVeryFaint}" Margin="4,0"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                       Foreground="#FFC107" Margin="4,0,0,0"
+                                       ToolTip="CPU temperature and package power unavailable. Install the PawnIO driver for full CPU stats."
+                                       Visibility="{Binding Cpu.NeedsPawnIo, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                       Foreground="{DynamicResource TextVeryFaint}" Margin="4,0"/>
+                        </StackPanel>
                     </Grid>
 
                     <!-- CPU Detail Panel -->
                     <StackPanel Visibility="{Binding IsCpuDetailVisible, Converter={StaticResource BoolToVis}}"
                                 Margin="0,6,0,0">
+                        <!-- PawnIO driver warning -->
+                        <Border Background="#26FFC107" CornerRadius="4" Padding="8,6" Margin="0,0,0,4"
+                                Visibility="{Binding Cpu.NeedsPawnIo, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               Foreground="#FFC107" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                    <TextBlock Text="CPU temperature and package power unavailable"
+                                               Foreground="#FFC107" FontSize="11" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                                           Margin="22,3,0,0">
+                                    <Run Text="Install the signed PawnIO driver from "/>
+                                    <Hyperlink NavigateUri="https://pawnio.eu/" RequestNavigate="PawnIoLink_RequestNavigate">pawnio.eu</Hyperlink>
+                                    <Run Text=", then restart TrayStats. If values still show N/A, use Restart as Admin from the tray menu."/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
                         <Border Background="{DynamicResource DetailBackground}" CornerRadius="4" Padding="8,6" Margin="0,2">
                             <Grid>
                                 <Grid.ColumnDefinitions>

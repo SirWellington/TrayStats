@@ -276,7 +276,7 @@ Right-click the tray icon and open the **Sections** submenu to toggle which sect
 
 ## Running as Admin
 
-CPU package temperature and power require low-level hardware access. This version of LibreHardwareMonitorLib uses the PawnIO driver for that access. On a system without PawnIO, CPU load can still work while `CPU Package` temperature is unavailable and package power remains zero. To enable the readings:
+CPU package temperature and power require low-level hardware access. This version of LibreHardwareMonitorLib uses the PawnIO driver for that access. On a system without PawnIO, CPU load can still work while `CPU Package` temperature is unavailable and package power remains zero; the dashboard shows an amber warning on the CPU row and a notice in the CPU detail panel with a link to the driver. To enable the readings:
 
 1. Install the **official signed** PawnIO edition from [pawnio.eu](https://pawnio.eu/).
 2. Exit and reopen TrayStats so the hardware library initializes with the driver available.
