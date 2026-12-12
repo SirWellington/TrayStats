@@ -107,12 +107,10 @@ public sealed class ProcessMonitorService : IMonitorService
                 grouped[name] = (cpuPercent, memMb, 1);
         }
 
-        var top = grouped
+        var all = grouped
             .Where(kv => !string.Equals(kv.Key, "Idle", StringComparison.OrdinalIgnoreCase)
                       && !string.Equals(kv.Key, "System", StringComparison.OrdinalIgnoreCase)
                       && !string.Equals(kv.Key, _ownProcessName, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(kv => kv.Value.Cpu)
-            .Take(5)
             .Select(kv => new ProcessInfo
             {
                 Name = kv.Key,
@@ -123,8 +121,12 @@ public sealed class ProcessMonitorService : IMonitorService
             })
             .ToList();
 
+        var top = all.OrderByDescending(p => p.CpuPercent).Take(5).ToList();
+        var topMemory = all.OrderByDescending(p => p.MemoryMb).Take(5).ToList();
+
         // Stage the results -- ViewModel will apply to UI on dispatcher thread
         Data.LatestSnapshot = top;
+        Data.LatestMemorySnapshot = topMemory;
 
         if (top.Count > 0)
         {
@@ -132,6 +134,14 @@ public sealed class ProcessMonitorService : IMonitorService
                 ? $"{top[0].Name} ({top[0].InstanceCount})"
                 : top[0].Name;
             Data.TopConsumerCpu = top[0].CpuPercent;
+        }
+
+        if (topMemory.Count > 0)
+        {
+            Data.TopMemoryConsumerName = topMemory[0].InstanceCount > 1
+                ? $"{topMemory[0].Name} ({topMemory[0].InstanceCount})"
+                : topMemory[0].Name;
+            Data.TopMemoryConsumerMb = topMemory[0].MemoryMb;
         }
 
         _previousSnapshot = currentSnapshot;

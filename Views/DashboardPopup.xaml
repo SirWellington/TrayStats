@@ -480,9 +480,11 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Width="60">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Width="80">
                             <TextBlock Text="RAM" Style="{StaticResource MetricLabelStyle}"/>
                             <TextBlock Text="{Binding RamSummary}" Style="{StaticResource MetricValueStyle}"/>
+                            <TextBlock Text="{Binding Processes.TopMemoryConsumerName}" Foreground="{DynamicResource TextStrong}" FontSize="10"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="80"/>
                         </StackPanel>
 
                         <comp:SparklineChart x:Name="RamChart" Grid.Column="1" Height="40" Margin="4,0"
@@ -541,6 +543,34 @@
                                 </ControlTemplate>
                             </ProgressBar.Template>
                         </ProgressBar>
+
+                        <TextBlock Text="Top applications · memory" Style="{StaticResource DetailLabel}" Margin="6,6,0,2"/>
+                        <ItemsControl ItemsSource="{Binding TopMemoryProcesses}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource SubtleBackground}" CornerRadius="3" Padding="8,4" Margin="0,1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="56"/>
+                                                <ColumnDefinition Width="44"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource TextStrong}" FontSize="10"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+                                            <TextBlock Grid.Column="1" Foreground="#FF9C27B0" FontSize="10"
+                                                       Text="{Binding MemoryMb, StringFormat={}{0:F0} MB}"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="2" Foreground="{DynamicResource TextFaint}" FontSize="10"
+                                                       Text="{Binding MemoryPercent, StringFormat={}{0:F1}%}"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </StackPanel>
             </Border>

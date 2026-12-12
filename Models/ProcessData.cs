@@ -16,7 +16,10 @@ public partial class ProcessData : ObservableObject
 {
     [ObservableProperty] private string _topConsumerName = "--";
     [ObservableProperty] private double _topConsumerCpu;
+    [ObservableProperty] private string _topMemoryConsumerName = "--";
+    [ObservableProperty] private double _topMemoryConsumerMb;
 
     // Staged list built on background thread, applied to UI by ViewModel
     public List<ProcessInfo> LatestSnapshot { get; set; } = new();
+    public List<ProcessInfo> LatestMemorySnapshot { get; set; } = new();
 }

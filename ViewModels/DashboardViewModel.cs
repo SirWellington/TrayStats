@@ -64,6 +64,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     // UI-thread collections for cross-thread-safe binding
     public ObservableCollection<DailyForecast> ForecastItems { get; } = new();
     public ObservableCollection<ProcessInfo> TopProcesses { get; } = new();
+    public ObservableCollection<ProcessInfo> TopMemoryProcesses { get; } = new();
     public ObservableCollection<NetApplicationData> TopNetworkApplications { get; } = new();
     public ObservableCollection<BluetoothDeviceInfo> BluetoothDevices { get; } = new();
 
@@ -513,6 +514,10 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             TopProcesses.Clear();
             foreach (var p in Processes.LatestSnapshot)
                 TopProcesses.Add(p);
+
+            TopMemoryProcesses.Clear();
+            foreach (var p in Processes.LatestMemorySnapshot)
+                TopMemoryProcesses.Add(p);
             OnPropertyChanged(nameof(Processes));
         });
     }
