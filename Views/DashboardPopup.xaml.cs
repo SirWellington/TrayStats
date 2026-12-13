@@ -30,6 +30,7 @@ public partial class DashboardPopup : Window
         InitializeComponent();
         SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
+        IsVisibleChanged += OnIsVisibleChangedEvent;
     }
 
     public event Action? DashboardHidden;
@@ -154,9 +155,7 @@ public partial class DashboardPopup : Window
             SidebarMode = false;
         }
 
-        IntPtr hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        if (hMonitor == IntPtr.Zero)
-            hMonitor = GetPrimaryMonitor();
+        IntPtr hMonitor = ChooseDockMonitor(hwnd);
 
         MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(hMonitor, ref mi))
@@ -244,17 +243,18 @@ public partial class DashboardPopup : Window
         if (!IsVisible && !_dockSuspended)
         {
             Show();
-
-            // WPF can move a newly shown window into the work area. At this
-            // point that area already excludes our app bar, so it shifts the
-            // sidebar left by its own width. Place the shown HWND back on the
-            // shell-approved edge without changing its size or taking focus.
-            SetWindowPos(hwnd, IntPtr.Zero, abd.rc.Left,
-                (int)Math.Round(abd.rc.Top - scale), 0, 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             if (!resuming)
                 Activate();
         }
+
+        // WPF can move the window: a newly shown one is shifted into the work
+        // area, and while a DPI is in transition the DIP values convert with
+        // the old scale. Pin the HWND to the shell-approved pixel rect (with
+        // the 1-DIP corner bleed) without taking focus.
+        int bleedPx = (int)Math.Round(scale);
+        SetWindowPos(hwnd, IntPtr.Zero, abd.rc.Left, abd.rc.Top - bleedPx,
+            abd.rc.Right - abd.rc.Left, abd.rc.Bottom - abd.rc.Top + bleedPx,
+            SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     private void CheckRemoteDesktop(object? sender, EventArgs e)
@@ -288,9 +288,19 @@ public partial class DashboardPopup : Window
 
     private bool IsFullscreenRemoteDesktop(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd) ||
-            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != _dockedMonitor ||
-            !GetWindowRect(hwnd, out RECT rect))
+        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+            return false;
+
+        // Compare monitor rects, not handles: display changes invalidate
+        // cached monitor handles.
+        IntPtr m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (m == IntPtr.Zero)
+            return false;
+        MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(m, ref mi) || mi.rcMonitor != _dockMonitorRect)
+            return false;
+
+        if (!GetWindowRect(hwnd, out RECT rect))
             return false;
 
         // A maximized, windowed RDP client must still respect the sidebar.
@@ -471,6 +481,12 @@ public partial class DashboardPopup : Window
             PositionNearTray();
     }
 
+    private void OnIsVisibleChangedEvent(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+            _hasBeenShown = true;
+    }
+
     // ---- Dragging ----------------------------------------------------------
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -503,7 +519,93 @@ public partial class DashboardPopup : Window
     {
         base.OnSourceInitialized(e);
         if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
             source.DpiChanged += OnDpiChanged;
+            source.AddHook(WndProcHook);
+        }
+    }
+
+    // ---- Display change (monitor connect/disconnect, RDP console return) ---
+    //
+    // Monitor hot-plugs and RDP console handoffs broadcast WM_DISPLAYCHANGE.
+    // Such a change invalidates cached monitor handles, drops the shell
+    // app-bar reservation of any monitor that went away, and can leave the
+    // window at a position that no longer exists on the virtual desktop. A
+    // plain DPI change does not cover all of these, so the window is
+    // repositioned after the display configuration settles.
+
+    private const int WM_DISPLAYCHANGE = 0x007E;
+    private DispatcherTimer? _displayChangeTimer;
+    private bool _hasBeenShown;
+
+    private IntPtr WndProcHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_DISPLAYCHANGE)
+        {
+            // Driver negotiation fires several display changes in quick
+            // succession while a monitor comes back. Act only after the last
+            // one.
+            if (_displayChangeTimer == null)
+            {
+                _displayChangeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+                _displayChangeTimer.Tick += OnDisplaySettled;
+            }
+            _displayChangeTimer.Stop();
+            _displayChangeTimer.Start();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OnDisplaySettled(object? sender, EventArgs e)
+    {
+        _displayChangeTimer?.Stop();
+
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+
+        if (SidebarMode)
+        {
+            if (_dockSuspended)
+            {
+                // A fullscreen RDP session holds the console; keep the strip
+                // released and let the RDP watcher re-dock when it ends.
+                _dockedMonitor = IntPtr.Zero;
+                return;
+            }
+
+            // The cached monitor handle is stale and the app-bar reservation
+            // of a monitor that went away is gone. Re-dock onto a monitor that
+            // still exists.
+            RemoveAppBar();
+            _dockedMonitor = IntPtr.Zero;
+            DockToSide();
+            return;
+        }
+
+        // Floating mode: the OS moves windows off a disconnected monitor on
+        // its own, which WPF does not report back into Left/Top.
+        if (GetWindowRect(hwnd, out RECT rc) && rc.Right > rc.Left && rc.Bottom > rc.Top)
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            double dipLeft = rc.Left / dpi.DpiScaleX;
+            double dipTop = rc.Top / dpi.DpiScaleY;
+            if (Math.Abs(dipLeft - Left) > 2 || Math.Abs(dipTop - Top) > 2)
+            {
+                Left = dipLeft;
+                Top = dipTop;
+            }
+        }
+
+        ApplyMaxHeight();
+
+        if (IsVisible && !IsPositionOnScreen(Left, Top))
+        {
+            // The window's monitor went away and it ended up off the virtual
+            // desktop. Move it to the tray corner and replace the stale saved
+            // position so it is not restored next launch.
+            _userMoved = false;
+            PositionNearTray();
+            SavePosition();
+        }
     }
 
     private void OnDpiChanged(object? sender, EventArgs e)
@@ -628,6 +730,17 @@ public partial class DashboardPopup : Window
         public int Top;
         public int Right;
         public int Bottom;
+
+        public static bool operator ==(RECT a, RECT b) =>
+            a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+
+        public static bool operator !=(RECT a, RECT b) => !(a == b);
+
+        public override bool Equals(object? obj) => obj is RECT r && this == r;
+
+        public override int GetHashCode() => HashCode.Combine(Left, Top, Right, Bottom);
+
+        public override string ToString() => $"({Left},{Top},{Right},{Bottom})";
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -667,6 +780,25 @@ public partial class DashboardPopup : Window
     {
         IntPtr hwnd = IntPtr.Zero;
         return MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    }
+
+    /// <summary>
+    /// The monitor to dock on: the one containing the window when it has a
+    /// real position, otherwise the primary monitor. A never-shown window
+    /// sits at the screen origin, where MONITOR_DEFAULTTONEAREST would pick
+    /// whatever monitor covers (0,0) - not necessarily the primary one.
+    /// </summary>
+    private IntPtr ChooseDockMonitor(IntPtr hwnd)
+    {
+        if (_hasBeenShown && GetWindowRect(hwnd, out RECT rc) &&
+            rc.Right > rc.Left && rc.Bottom > rc.Top)
+        {
+            IntPtr m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if (m != IntPtr.Zero)
+                return m;
+        }
+
+        return GetPrimaryMonitor();
     }
 
     /// <summary>
