@@ -31,6 +31,7 @@ public partial class DashboardPopup : Window
         SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
         IsVisibleChanged += OnIsVisibleChangedEvent;
+        LogBoot();
     }
 
     public event Action? DashboardHidden;
@@ -145,6 +146,7 @@ public partial class DashboardPopup : Window
     {
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
         bool resuming = _dockSuspended;
+        LogDisplay($"DockToSide: enter hwnd={hwnd} resuming={resuming} sidebarMode={SidebarMode}");
         if (!SidebarMode)
             _dockWidthDip = Width;
 
@@ -159,7 +161,10 @@ public partial class DashboardPopup : Window
 
         MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(hMonitor, ref mi))
+        {
+            LogDisplay($"DockToSide: GetMonitorInfo FAILED hMonitor={hMonitor} err={Marshal.GetLastWin32Error()}");
             return;
+        }
 
         double scale = GetMonitorDpiScale(hMonitor);
         int widthPx = (int)Math.Round(_dockWidthDip * scale);
@@ -252,9 +257,12 @@ public partial class DashboardPopup : Window
         // the old scale. Pin the HWND to the shell-approved pixel rect (with
         // the 1-DIP corner bleed) without taking focus.
         int bleedPx = (int)Math.Round(scale);
-        SetWindowPos(hwnd, IntPtr.Zero, abd.rc.Left, abd.rc.Top - bleedPx,
+        bool pinOk = SetWindowPos(hwnd, IntPtr.Zero, abd.rc.Left, abd.rc.Top - bleedPx,
             abd.rc.Right - abd.rc.Left, abd.rc.Bottom - abd.rc.Top + bleedPx,
             SWP_NOZORDER | SWP_NOACTIVATE);
+        GetWindowRect(hwnd, out RECT rcFinal);
+        LogDisplay($"DockToSide: pin ok={pinOk} requested=({abd.rc.Left},{abd.rc.Top - bleedPx},{abd.rc.Right},{abd.rc.Bottom}) " +
+                   $"actual=({rcFinal.Left},{rcFinal.Top},{rcFinal.Right},{rcFinal.Bottom})");
     }
 
     private void CheckRemoteDesktop(object? sender, EventArgs e)
@@ -542,6 +550,8 @@ public partial class DashboardPopup : Window
     {
         if (msg == WM_DISPLAYCHANGE)
         {
+            LogDisplay("WM_DISPLAYCHANGE received");
+
             // Driver negotiation fires several display changes in quick
             // succession while a monitor comes back. Act only after the last
             // one.
@@ -561,6 +571,9 @@ public partial class DashboardPopup : Window
         _displayChangeTimer?.Stop();
 
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        GetWindowRect(hwnd, out RECT rcNow);
+        LogDisplay($"OnDisplaySettled: hwnd={hwnd} SidebarMode={SidebarMode} suspended={_dockSuspended} " +
+                   $"hasBeenShown={_hasBeenShown} visible={IsVisible} winRectPx=({rcNow.Left},{rcNow.Top},{rcNow.Right},{rcNow.Bottom})");
 
         if (SidebarMode)
         {
@@ -569,6 +582,7 @@ public partial class DashboardPopup : Window
                 // A fullscreen RDP session holds the console; keep the strip
                 // released and let the RDP watcher re-dock when it ends.
                 _dockedMonitor = IntPtr.Zero;
+                LogDisplay("OnDisplaySettled: exit (dock suspended for RDP)");
                 return;
             }
 
@@ -605,6 +619,11 @@ public partial class DashboardPopup : Window
             _userMoved = false;
             PositionNearTray();
             SavePosition();
+            LogDisplay($"OnDisplaySettled: floating window off-screen, moved to tray corner Left={Left} Top={Top}");
+        }
+        else
+        {
+            LogDisplay($"OnDisplaySettled: floating position ok Left={Left} Top={Top}");
         }
     }
 
@@ -795,10 +814,15 @@ public partial class DashboardPopup : Window
         {
             IntPtr m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
             if (m != IntPtr.Zero)
+            {
+                LogDisplay($"ChooseDockMonitor: window-containing monitor={m} winRect=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom})");
                 return m;
+            }
         }
 
-        return GetPrimaryMonitor();
+        IntPtr primary = GetPrimaryMonitor();
+        LogDisplay($"ChooseDockMonitor: fallback primary={primary}");
+        return primary;
     }
 
     /// <summary>
@@ -830,6 +854,41 @@ public partial class DashboardPopup : Window
             System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}\n");
         }
         catch { }
+    }
+
+    /// <summary>
+    /// TEMPORARY diagnostics: traces the display-change repositioning path so we
+    /// can see which branch handles a monitor change (and which one silently
+    /// bails). Remove once the issue is identified.
+    /// </summary>
+    private static void LogDisplay(string message)
+    {
+        try
+        {
+            var path = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "TrayStats", "displaychange.log");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private static void LogBoot()
+    {
+        try
+        {
+            var proc = Process.GetCurrentProcess();
+            var file = proc.MainModule?.FileName ?? "?";
+            var mtime = System.IO.File.Exists(file)
+                ? System.IO.File.GetLastWriteTime(file).ToString("yyyy-MM-dd HH:mm:ss")
+                : "?";
+            LogDisplay($"boot: pid={proc.Id} session={proc.SessionId} exe={file} mtime={mtime}");
+        }
+        catch (Exception ex)
+        {
+            LogDisplay("boot: (info unavailable: " + ex.Message + ")");
+        }
     }
 
     private void Window_Deactivated(object? sender, EventArgs e)
