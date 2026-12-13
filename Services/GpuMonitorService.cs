@@ -267,10 +267,11 @@ public sealed class GpuMonitorService : IMonitorService
                         if (data.FanPercent == 0 || val > 0)
                             data.FanPercent = val;
                         break;
-                    case SensorType.SmallData when sensor.Name.Contains("Memory Used"):
+                    // D3D shared memory is system RAM lent to the GPU, not VRAM -- exclude it
+                    case SensorType.SmallData when sensor.Name.Contains("Memory Used") && !sensor.Name.Contains("Shared"):
                         if (val > data.MemoryUsed) data.MemoryUsed = val;
                         break;
-                    case SensorType.SmallData when sensor.Name.Contains("Memory Total"):
+                    case SensorType.SmallData when sensor.Name.Contains("Memory Total") && !sensor.Name.Contains("Shared"):
                         if (val > data.MemoryTotal) data.MemoryTotal = val;
                         break;
                     case SensorType.Load when sensor.Name == "GPU Memory":
