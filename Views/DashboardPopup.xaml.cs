@@ -133,6 +133,8 @@ public partial class DashboardPopup : Window
     private RECT _dockWorkRect;
     private int _dockWidthPx;
     private double _dockWidthDip;
+    private RECT _dockRectPx;
+    private DateTime _lastDockUtc;
     private DispatcherTimer? _remoteDesktopTimer;
     private IntPtr _fullscreenRemoteDesktop = IntPtr.Zero;
     private bool _dockSuspended;
@@ -226,6 +228,12 @@ public partial class DashboardPopup : Window
         RootBorder.Margin = new Thickness(0);
         RootBorder.CornerRadius = new CornerRadius(0);
 
+        // A drop shadow on a window-filling border is meaningless at the screen
+        // edge and forces the whole panel through a bitmap-effect texture;
+        // unrendered regions of that texture show up as black. Clear it while
+        // docked and restore it in Undock.
+        RootBorder.Effect = null;
+
         _dockedMonitor = hMonitor;
         _dockMonitorRect = mi.rcMonitor;
         _dockWorkRect = mi.rcWork;
@@ -263,6 +271,15 @@ public partial class DashboardPopup : Window
         GetWindowRect(hwnd, out RECT rcFinal);
         LogDisplay($"DockToSide: pin ok={pinOk} requested=({abd.rc.Left},{abd.rc.Top - bleedPx},{abd.rc.Right},{abd.rc.Bottom}) " +
                    $"actual=({rcFinal.Left},{rcFinal.Top},{rcFinal.Right},{rcFinal.Bottom})");
+
+        _dockRectPx = new RECT
+        {
+            Left = abd.rc.Left,
+            Top = abd.rc.Top - bleedPx,
+            Right = abd.rc.Right,
+            Bottom = abd.rc.Bottom
+        };
+        _lastDockUtc = DateTime.UtcNow;
     }
 
     private void CheckRemoteDesktop(object? sender, EventArgs e)
@@ -274,6 +291,22 @@ public partial class DashboardPopup : Window
         // or another local window while the fullscreen session is still open.
         if (_dockSuspended && IsFullscreenRemoteDesktop(_fullscreenRemoteDesktop))
             return;
+
+        // The OS can move the docked window without telling us - e.g. when an
+        // RDP session takes over the display, or a display change lands while
+        // no WM_DISPLAYCHANGE reaches us. Re-pin it to the shell-approved rect
+        // (skip briefly after a re-dock, when the window is mid-resize).
+        if (!_dockSuspended && (DateTime.UtcNow - _lastDockUtc).TotalMilliseconds > 1000)
+        {
+            IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+            if (GetWindowRect(hwnd, out RECT rc) && rc != _dockRectPx)
+            {
+                LogDisplay($"dock drift: actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) expected={_dockRectPx}");
+                SetWindowPos(hwnd, IntPtr.Zero, _dockRectPx.Left, _dockRectPx.Top,
+                    _dockRectPx.Right - _dockRectPx.Left, _dockRectPx.Bottom - _dockRectPx.Top,
+                    SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
 
         IntPtr foreground = GetForegroundWindow();
         if (IsFullscreenRemoteDesktop(foreground))
@@ -381,6 +414,13 @@ public partial class DashboardPopup : Window
         // that we are no longer flush against the screen edge.
         RootBorder.Margin = new Thickness(4);
         RootBorder.CornerRadius = new CornerRadius(8);
+        RootBorder.Effect = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            BlurRadius = 12,
+            ShadowDepth = 2,
+            Opacity = 0.5,
+            Color = Colors.Black
+        };
 
         if (IsVisible)
             PositionNearTray();
