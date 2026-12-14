@@ -350,9 +350,26 @@ public partial class DashboardPopup : Window
                            $"actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) expected={_dockRectPx} " +
                            $"monitor=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) cachedMonitor={_dockMonitorRect} " +
                            $"work=({mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom}) cachedWork={_dockWorkRect}");
-                RemoveAppBar();
-                _dockedMonitor = IntPtr.Zero;
-                DockToSide();
+                if (displayChanged)
+                {
+                    // The display geometry changed: re-register the app bar on
+                    // the new geometry. Re-reserving the strip makes the shell
+                    // push our window out of it once; DockToSide pins it back.
+                    RemoveAppBar();
+                    _dockedMonitor = IntPtr.Zero;
+                    DockToSide();
+                }
+                else
+                {
+                    // Drift only: the shell pushed the window out of the
+                    // reserved strip, but the geometry is unchanged. Just
+                    // re-pin it. Do NOT re-register the app bar - re-reserving
+                    // the strip is what makes the shell push the window out
+                    // again, which is what causes the oscillation.
+                    SetWindowPos(hwnd, IntPtr.Zero, _dockRectPx.Left, _dockRectPx.Top,
+                        _dockRectPx.Right - _dockRectPx.Left, _dockRectPx.Bottom - _dockRectPx.Top,
+                        SWP_NOZORDER | SWP_NOACTIVATE);
+                }
                 return;
             }
         }
