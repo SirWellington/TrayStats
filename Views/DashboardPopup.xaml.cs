@@ -158,14 +158,22 @@ public partial class DashboardPopup : Window
         if (!SidebarMode)
             _dockWidthDip = Width;
 
-        // Re-dock cleanly if we were already docked (e.g. after a DPI change).
-        if (SidebarMode && !resuming)
+        IntPtr hMonitor = ChooseDockMonitor(hwnd);
+
+        // If we are already docked to the same monitor, update the app bar in
+        // place instead of removing and re-adding it. Removing and re-adding
+        // makes the shell re-reserve the strip, and the shell moves any window
+        // in the reserved strip (ours) back into the work area - which is what
+        // produces the visible oscillation after a display change. Updating in
+        // place keeps the reservation stable so the shell leaves the window.
+        bool updateInPlace = SidebarMode && !resuming && _dockedMonitor == hMonitor;
+
+        if (SidebarMode && !resuming && !updateInPlace)
         {
             RemoveAppBar();
             SidebarMode = false;
+            _dockedMonitor = IntPtr.Zero;
         }
-
-        IntPtr hMonitor = ChooseDockMonitor(hwnd);
 
         MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(hMonitor, ref mi))
@@ -195,7 +203,9 @@ public partial class DashboardPopup : Window
         };
 
         int reqLeft = abd.rc.Left; // capture request rect for logging
-        uint newRc = (uint)SHAppBarMessage(ABM_NEW, ref abd).ToUInt32();
+        uint newRc = updateInPlace
+            ? 1u // no ABM_NEW when updating in place; the bar already exists
+            : (uint)SHAppBarMessage(ABM_NEW, ref abd).ToUInt32();
         uint queryRc = (uint)SHAppBarMessage(ABM_QUERYPOS, ref abd).ToUInt32();
 
         // The shell may adjust the rect during QUERYPOS (e.g. to avoid the
@@ -337,8 +347,6 @@ public partial class DashboardPopup : Window
                            $"actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) " +
                            $"monitor=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) " +
                            $"work=({mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom})");
-                RemoveAppBar();
-                _dockedMonitor = IntPtr.Zero;
                 DockToSide();
                 return;
             }
@@ -665,8 +673,6 @@ public partial class DashboardPopup : Window
             // The cached monitor handle is stale and the app-bar reservation
             // of a monitor that went away is gone. Re-dock onto a monitor that
             // still exists.
-            RemoveAppBar();
-            _dockedMonitor = IntPtr.Zero;
             DockToSide();
             return;
         }
