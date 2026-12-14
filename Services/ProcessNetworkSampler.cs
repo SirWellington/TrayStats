@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Principal;
+using System.Threading;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
 using TrayStats.Models;
@@ -15,6 +16,8 @@ internal sealed class ProcessNetworkSampler : IDisposable
     private Dictionary<int, (long Received, long Sent)> _traffic = new();
     private TraceEventSession? _session;
     private Task? _reader;
+    private Task? _startup;
+    private bool _stopRequested;
     private long _lastSample;
     private volatile string _status = "Collecting application network activity…";
 
@@ -22,7 +25,7 @@ internal sealed class ProcessNetworkSampler : IDisposable
     {
         lock (_lifecycleLock)
         {
-            if (_session != null) return;
+            if (_session != null || _startup != null) return;
 
             using var identity = WindowsIdentity.GetCurrent();
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
@@ -37,7 +40,26 @@ internal sealed class ProcessNetworkSampler : IDisposable
                 _lastSample = Stopwatch.GetTimestamp();
             }
 
-            _status = "Collecting application network activity…";
+            _stopRequested = false;
+            _status = "Starting application network tracking…";
+            _startup = Task.Run(() => StartSession());
+        }
+    }
+
+    // Enabling the kernel network provider can fail transiently with
+    // ERROR_NOT_ENOUGH_MEMORY, for example right after an RDP handoff while
+    // the kernel is churning session resources. Retry with a growing delay
+    // before giving up.
+    private void StartSession()
+    {
+        const int maxAttempts = 5;
+        for (int attempt = 1; ; attempt++)
+        {
+            lock (_lifecycleLock)
+            {
+                if (_stopRequested) return;
+            }
+
             try
             {
                 TraceEventSession session;
@@ -49,7 +71,10 @@ internal sealed class ProcessNetworkSampler : IDisposable
                 {
                     throw new Exception($"start the trace session: {ex.Message}", ex);
                 }
-                _session = session;
+                lock (_lifecycleLock)
+                {
+                    _session = session;
+                }
                 try
                 {
                     // Accessing Source starts the session. Kernel providers must be
@@ -69,7 +94,7 @@ internal sealed class ProcessNetworkSampler : IDisposable
                 source.Kernel.UdpIpSend += e => Record(e.ProcessID, e.size, true);
                 source.Kernel.UdpIpRecvIPV6 += e => Record(e.ProcessID, e.size, false);
                 source.Kernel.UdpIpSendIPV6 += e => Record(e.ProcessID, e.size, true);
-                _reader = Task.Run(() =>
+                Task reader = Task.Run(() =>
                 {
                     try { source.Process(); }
                     catch (Exception ex)
@@ -78,13 +103,35 @@ internal sealed class ProcessNetworkSampler : IDisposable
                         Debug.WriteLine($"Network event reader: {ex.Message}");
                     }
                 });
+                lock (_lifecycleLock)
+                {
+                    _reader = reader;
+                    _startup = null;
+                }
+                _status = "Collecting application network activity…";
+                return;
             }
             catch (Exception ex)
             {
-                _session?.Dispose();
-                _session = null;
-                _status = $"Application network tracking could not {ex.Message}";
-                Debug.WriteLine($"Network event session: {ex}");
+                lock (_lifecycleLock)
+                {
+                    _session?.Dispose();
+                    _session = null;
+                }
+
+                if (attempt >= maxAttempts)
+                {
+                    lock (_lifecycleLock)
+                    {
+                        _startup = null;
+                    }
+                    _status = $"Application network tracking could not {ex.Message}";
+                    Debug.WriteLine($"Network event session: {ex}");
+                    return;
+                }
+
+                Debug.WriteLine($"Network event session attempt {attempt} failed ({ex.Message}); retrying in {3 * attempt}s");
+                Thread.Sleep(TimeSpan.FromSeconds(3 * attempt));
             }
         }
     }
@@ -155,6 +202,8 @@ internal sealed class ProcessNetworkSampler : IDisposable
     {
         lock (_lifecycleLock)
         {
+            _stopRequested = true;
+            _startup = null;
             _session?.Dispose();
             _session = null;
             _reader?.Wait(TimeSpan.FromSeconds(2));
