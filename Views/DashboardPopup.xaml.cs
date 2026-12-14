@@ -149,6 +149,12 @@ public partial class DashboardPopup : Window
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
         bool resuming = _dockSuspended;
         LogDisplay($"DockToSide: enter hwnd={hwnd} resuming={resuming} sidebarMode={SidebarMode}");
+
+        // Mark the dock as in progress before the nested CheckRemoteDesktop call
+        // near the end of this method can run, so its re-dock grace period sees
+        // a fresh timestamp and does not re-enter DockToSide in a loop.
+        _lastDockUtc = DateTime.UtcNow;
+
         if (!SidebarMode)
             _dockWidthDip = Width;
 
@@ -202,6 +208,15 @@ public partial class DashboardPopup : Window
         bool queryOk = queryRc != 0;
         bool setOk = setRc != 0;
 
+        // The shell shrinks the work area to exclude the docked strip once the
+        // app bar is registered, so the work rect read before registration
+        // (mi.rcWork) is stale. Re-read it so the dock-integrity watcher
+        // compares the live work area against the post-dock work area; otherwise
+        // it registers a "display change" on every tick and re-docks in a loop.
+        MONITORINFO miDocked = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(hMonitor, ref miDocked))
+            miDocked = mi;
+
         var workAreaAfter = SystemParameters.WorkArea;
         LogDock($"Dock: hwnd={hwnd} monitor={hMonitor} scale={scale:F3} widthPx={widthPx} " +
                 $"monitorRect=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) " +
@@ -235,8 +250,8 @@ public partial class DashboardPopup : Window
         RootBorder.Effect = null;
 
         _dockedMonitor = hMonitor;
-        _dockMonitorRect = mi.rcMonitor;
-        _dockWorkRect = mi.rcWork;
+        _dockMonitorRect = miDocked.rcMonitor;
+        _dockWorkRect = miDocked.rcWork;
         _dockWidthPx = widthPx;
         SidebarMode = true;
         _dockSuspended = false;
@@ -272,13 +287,12 @@ public partial class DashboardPopup : Window
         LogDisplay($"DockToSide: pin ok={pinOk} requested=({abd.rc.Left},{abd.rc.Top - bleedPx},{abd.rc.Right},{abd.rc.Bottom}) " +
                    $"actual=({rcFinal.Left},{rcFinal.Top},{rcFinal.Right},{rcFinal.Bottom})");
 
-        _dockRectPx = new RECT
-        {
-            Left = abd.rc.Left,
-            Top = abd.rc.Top - bleedPx,
-            Right = abd.rc.Right,
-            Bottom = abd.rc.Bottom
-        };
+        // Store the actual pinned rect (not the requested one) so the drift
+        // check compares against what WPF really produced. WPF's DIP-to-pixel
+        // rounding makes the window a couple of pixels wider than requested,
+        // and comparing against the requested rect would register a "drift"
+        // on every tick and re-dock in a loop.
+        _dockRectPx = rcFinal;
         _lastDockUtc = DateTime.UtcNow;
     }
 
@@ -292,19 +306,32 @@ public partial class DashboardPopup : Window
         if (_dockSuspended && IsFullscreenRemoteDesktop(_fullscreenRemoteDesktop))
             return;
 
-        // The OS can move the docked window without telling us - e.g. when an
-        // RDP session takes over the display, or a display change lands while
-        // no WM_DISPLAYCHANGE reaches us. Re-pin it to the shell-approved rect
-        // (skip briefly after a re-dock, when the window is mid-resize).
+        // The OS or a scale transition can invalidate the dock without sending
+        // us a WM_DISPLAYCHANGE: the display configuration changes (an RDP
+        // session takes over the display, a monitor reconnects), or the window
+        // drifts from the shell-approved rect (stale WPF DIP values after a
+        // scale change keep re-applying old coordinates). A raw re-pin is not
+        // enough in that case - WPF's DIP values are stale and move the window
+        // again on the next layout pass. Re-dock from live monitor state
+        // instead. Skip briefly after a re-dock, when the window is mid-resize.
         if (!_dockSuspended && (DateTime.UtcNow - _lastDockUtc).TotalMilliseconds > 1000)
         {
             IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
-            if (GetWindowRect(hwnd, out RECT rc) && rc != _dockRectPx)
+            bool drifted = GetWindowRect(hwnd, out RECT rc) && rc != _dockRectPx;
+            IntPtr hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            bool displayChanged = hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi) &&
+                (mi.rcMonitor != _dockMonitorRect || mi.rcWork != _dockWorkRect);
+            if (drifted || displayChanged)
             {
-                LogDisplay($"dock drift: actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) expected={_dockRectPx}");
-                SetWindowPos(hwnd, IntPtr.Zero, _dockRectPx.Left, _dockRectPx.Top,
-                    _dockRectPx.Right - _dockRectPx.Left, _dockRectPx.Bottom - _dockRectPx.Top,
-                    SWP_NOZORDER | SWP_NOACTIVATE);
+                LogDisplay($"re-dock: drifted={drifted} displayChanged={displayChanged} " +
+                           $"actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) " +
+                           $"monitor=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) " +
+                           $"work=({mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom})");
+                RemoveAppBar();
+                _dockedMonitor = IntPtr.Zero;
+                DockToSide();
+                return;
             }
         }
 
