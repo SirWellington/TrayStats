@@ -40,11 +40,26 @@ internal sealed class ProcessNetworkSampler : IDisposable
             _status = "Collecting application network activity…";
             try
             {
-                var session = new TraceEventSession($"TrayStats-Network-{Environment.ProcessId}");
+                TraceEventSession session;
+                try
+                {
+                    session = new TraceEventSession($"TrayStats-Network-{Environment.ProcessId}");
+                }
+                catch (Exception ex)
+                {
+                    throw new Exception($"start the trace session: {ex.Message}", ex);
+                }
                 _session = session;
-                // Accessing Source starts the session. Kernel providers must be
-                // enabled first; they cannot be added to an already-started session.
-                session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
+                try
+                {
+                    // Accessing Source starts the session. Kernel providers must be
+                    // enabled first; they cannot be added to an already-started session.
+                    session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
+                }
+                catch (Exception ex)
+                {
+                    throw new Exception($"enable the kernel network provider: {ex.Message}", ex);
+                }
                 var source = session.Source;
                 source.Kernel.TcpIpRecv += e => Record(e.ProcessID, e.size, false);
                 source.Kernel.TcpIpSend += e => Record(e.ProcessID, e.size, true);
@@ -68,8 +83,8 @@ internal sealed class ProcessNetworkSampler : IDisposable
             {
                 _session?.Dispose();
                 _session = null;
-                _status = $"Application network tracking could not start: {ex.Message}";
-                Debug.WriteLine($"Network event session: {ex.Message}");
+                _status = $"Application network tracking could not {ex.Message}";
+                Debug.WriteLine($"Network event session: {ex}");
             }
         }
     }
