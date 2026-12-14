@@ -32,7 +32,9 @@ internal sealed class WindowsCpuUsageSampler : IDisposable
         if (_query == IntPtr.Zero || _counter == IntPtr.Zero || PdhCollectQueryData(_query) != 0 ||
             PdhGetFormattedCounterValue(_counter, PdhFmtDouble, out _, out var value) != 0 ||
             value.Status is not (0 or 1) || !double.IsFinite(value.Value))
+        {
             return false;
+        }
 
         usage = (float)Math.Clamp(value.Value, 0, 100);
         return true;
@@ -64,7 +66,8 @@ internal sealed class WindowsCpuUsageSampler : IDisposable
 
     [DllImport("pdh.dll")]
     private static extern int PdhGetFormattedCounterValue(IntPtr counter, uint format, out uint type,
-        out PdhFormattedCounterValue value);
+        out PdhFormattedCounterValue value
+    );
 
     [DllImport("pdh.dll")]
     private static extern int PdhCloseQuery(IntPtr query);

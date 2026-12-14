@@ -26,31 +26,38 @@ public class SparklineChart : Canvas
 
     public static readonly DependencyProperty ValuesProperty =
         DependencyProperty.Register(nameof(Values), typeof(IList<double>), typeof(SparklineChart),
-            new PropertyMetadata(null, OnValuesChanged));
+            new PropertyMetadata(null, OnValuesChanged)
+        );
 
     public static readonly DependencyProperty StrokeColorProperty =
         DependencyProperty.Register(nameof(StrokeColor), typeof(Brush), typeof(SparklineChart),
-            new PropertyMetadata(Brushes.LimeGreen, OnAppearanceChanged));
+            new PropertyMetadata(Brushes.LimeGreen, OnAppearanceChanged)
+        );
 
     public static readonly DependencyProperty FillColorProperty =
         DependencyProperty.Register(nameof(FillColor), typeof(Brush), typeof(SparklineChart),
-            new PropertyMetadata(null, OnAppearanceChanged));
+            new PropertyMetadata(null, OnAppearanceChanged)
+        );
 
     public static readonly DependencyProperty StrokeThicknessValueProperty =
         DependencyProperty.Register(nameof(StrokeThicknessValue), typeof(double), typeof(SparklineChart),
-            new PropertyMetadata(1.5, OnAppearanceChanged));
+            new PropertyMetadata(1.5, OnAppearanceChanged)
+        );
 
     public static readonly DependencyProperty MinValueProperty =
         DependencyProperty.Register(nameof(MinValue), typeof(double), typeof(SparklineChart),
-            new PropertyMetadata(0.0, OnDataChanged));
+            new PropertyMetadata(0.0, OnDataChanged)
+        );
 
     public static readonly DependencyProperty MaxValueProperty =
         DependencyProperty.Register(nameof(MaxValue), typeof(double), typeof(SparklineChart),
-            new PropertyMetadata(100.0, OnDataChanged));
+            new PropertyMetadata(100.0, OnDataChanged)
+        );
 
     public static readonly DependencyProperty AutoScaleProperty =
         DependencyProperty.Register(nameof(AutoScale), typeof(bool), typeof(SparklineChart),
-            new PropertyMetadata(false, OnDataChanged));
+            new PropertyMetadata(false, OnDataChanged)
+        );
 
     public IList<double>? Values
     {
@@ -123,10 +130,14 @@ public class SparklineChart : Canvas
         var chart = (SparklineChart)d;
 
         if (e.OldValue is INotifyCollectionChanged oldColl)
+        {
             oldColl.CollectionChanged -= chart.OnCollectionChanged;
+        }
 
         if (e.NewValue is INotifyCollectionChanged newColl)
+        {
             newColl.CollectionChanged += chart.OnCollectionChanged;
+        }
 
         chart.ScheduleRedraw();
     }
@@ -172,9 +183,13 @@ public class SparklineChart : Canvas
             if (_cachedFillBrush == null || _lastStrokeForFill != StrokeColor || _lastExplicitFill != explicitFill)
             {
                 if (StrokeColor is SolidColorBrush scb)
+                {
                     _cachedFillBrush = new SolidColorBrush(Color.FromArgb(40, scb.Color.R, scb.Color.G, scb.Color.B));
+                }
                 else
+                {
                     _cachedFillBrush = new SolidColorBrush(Color.FromArgb(40, 128, 255, 128));
+                }
 
                 _cachedFillBrush.Freeze();
                 _lastStrokeForFill = StrokeColor;

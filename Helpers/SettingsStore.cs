@@ -60,7 +60,8 @@ public static class SettingsStore
 {
     private static string StorageDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "TrayStats");
+        "TrayStats"
+    );
 
     private static string FilePath => Path.Combine(StorageDirectory, "settings.json");
 
@@ -69,15 +70,21 @@ public static class SettingsStore
         try
         {
             if (!File.Exists(FilePath))
+            {
                 return new Settings();
+            }
 
             var json = File.ReadAllText(FilePath);
             var settings = JsonSerializer.Deserialize<Settings>(json) ?? new Settings();
             settings.MqttPassword = Unprotect(settings.MqttPasswordProtected);
             if (string.IsNullOrWhiteSpace(settings.MqttDeviceName))
+            {
                 settings.MqttDeviceName = Environment.MachineName;
+            }
             if (string.IsNullOrWhiteSpace(settings.MqttDeviceId))
+            {
                 settings.MqttDeviceId = Guid.NewGuid().ToString("N");
+            }
             return settings;
         }
         catch
@@ -104,26 +111,32 @@ public static class SettingsStore
     private static string Protect(string value)
     {
         if (string.IsNullOrEmpty(value))
+        {
             return string.Empty;
+        }
 
         var protectedBytes = ProtectedData.Protect(
             Encoding.UTF8.GetBytes(value),
             optionalEntropy: null,
-            DataProtectionScope.CurrentUser);
+            DataProtectionScope.CurrentUser
+        );
         return Convert.ToBase64String(protectedBytes);
     }
 
     private static string Unprotect(string value)
     {
         if (string.IsNullOrEmpty(value))
+        {
             return string.Empty;
+        }
 
         try
         {
             var clearBytes = ProtectedData.Unprotect(
                 Convert.FromBase64String(value),
                 optionalEntropy: null,
-                DataProtectionScope.CurrentUser);
+                DataProtectionScope.CurrentUser
+            );
             return Encoding.UTF8.GetString(clearBytes);
         }
         catch (CryptographicException)

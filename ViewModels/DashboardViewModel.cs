@@ -172,7 +172,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         ApplyPollingMode();
 
         if (active)
+        {
             Task.Run(_hwContext.ForceUpdate);
+        }
     }
 
     public void SetTelemetryActive(bool active)
@@ -198,7 +200,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 _processService.Start();
                 _bluetoothService.Start();
                 _uptimeService.Start();
-            });
+            }
+            );
         }
         else if (!shouldRunExtendedMonitoring && _extendedMonitoringActive)
         {
@@ -233,7 +236,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 $"CPU Thread {coreId} Parked",
                 core.IsParked ? "ON" : "OFF",
                 Component: "binary_sensor",
-                Icon: "mdi:cpu-64-bit"));
+                Icon: "mdi:cpu-64-bit"
+            )
+            );
         }
 
         var gpuSnapshots = _gpuService.GetTelemetrySnapshot();
@@ -293,7 +298,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             "Top CPU Process",
             processes.FirstOrDefault() is { } topProcess ? (string)topProcess["name"]! : "None",
             Icon: "mdi:application-cog",
-            Attributes: new Dictionary<string, object?> { ["processes"] = processes }));
+            Attributes: new Dictionary<string, object?> { ["processes"] = processes }
+        )
+        );
 
         var networkApplications = TopNetworkApplications.Select(application => new Dictionary<string, object?>
         {
@@ -307,7 +314,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             networkApplications.Length.ToString(CultureInfo.InvariantCulture),
             Unit: "apps",
             Icon: "mdi:network",
-            Attributes: new Dictionary<string, object?> { ["applications"] = networkApplications }));
+            Attributes: new Dictionary<string, object?> { ["applications"] = networkApplications }
+        )
+        );
 
         AddNumber(entities, "uptime", "Uptime Seconds", Math.Max(0, (DateTime.Now - uptime.BootTime).TotalSeconds), "s", "duration", "measurement");
         entities.Add(new MqttEntityState("uptime_display", "Uptime", uptime.Uptime, Icon: "mdi:timer-outline"));
@@ -316,7 +325,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             "Last Boot",
             uptime.BootTime == default ? null : uptime.BootTime.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
             DeviceClass: "timestamp",
-            Icon: "mdi:clock-start"));
+            Icon: "mdi:clock-start"
+        )
+        );
         entities.Add(new MqttEntityState("operating_system", "Operating System", uptime.OsVersion, Icon: "mdi:microsoft-windows"));
         entities.Add(new MqttEntityState("logged_in_user", "Logged-in User", uptime.UserName, Icon: "mdi:account"));
 
@@ -348,7 +359,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             bluetoothDevices.Length.ToString(CultureInfo.InvariantCulture),
             Unit: "devices",
             Icon: "mdi:bluetooth",
-            Attributes: new Dictionary<string, object?> { ["devices"] = bluetoothDevices }));
+            Attributes: new Dictionary<string, object?> { ["devices"] = bluetoothDevices }
+        )
+        );
 
         return new MqttTelemetrySnapshot(Environment.MachineName, entities);
     }
@@ -360,7 +373,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         double value,
         string? unit = null,
         string? deviceClass = null,
-        string? stateClass = null)
+        string? stateClass = null
+    )
     {
         entities.Add(new MqttEntityState(
             id,
@@ -368,7 +382,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             value.ToString("0.##", CultureInfo.InvariantCulture),
             Unit: unit,
             DeviceClass: deviceClass,
-            StateClass: stateClass));
+            StateClass: stateClass
+        )
+        );
     }
 
     private static void AddOptionalNumber(
@@ -378,7 +394,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         double value,
         string? unit = null,
         string? deviceClass = null,
-        string? stateClass = null)
+        string? stateClass = null
+    )
     {
         entities.Add(new MqttEntityState(
             id,
@@ -386,7 +403,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             value > 0 ? value.ToString("0.##", CultureInfo.InvariantCulture) : null,
             Unit: unit,
             DeviceClass: deviceClass,
-            StateClass: stateClass));
+            StateClass: stateClass
+        )
+        );
     }
 
     private void OnCpuUpdated()
@@ -397,7 +416,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             CpuSummary = $"{Cpu.TotalLoad:F0}%";
             OnPropertyChanged(nameof(Cpu));
             if (_dashboardActive) InvalidateCharts?.Invoke();
-        });
+        }
+        );
     }
 
     private void OnGpuUpdated()
@@ -430,7 +450,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
             // Clamp selected tray GPU index
             if (SelectedTrayGpuIndex >= Gpus.Count && Gpus.Count > 0)
+            {
                 SelectedTrayGpuIndex = Gpus.Count - 1;
+            }
 
             // Build summary string for all GPUs
             var parts = new List<string>();
@@ -440,7 +462,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(Gpu));
             if (_dashboardActive) InvalidateCharts?.Invoke();
-        });
+        }
+        );
     }
 
     private void OnRamUpdated()
@@ -451,7 +474,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             RamSummary = $"{Ram.UsedGb:F1} / {Ram.TotalGb:F1} GB";
             OnPropertyChanged(nameof(Ram));
             if (_dashboardActive) InvalidateCharts?.Invoke();
-        });
+        }
+        );
     }
 
     private void OnBatteryUpdated()
@@ -462,13 +486,18 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             BatterySummary = $"{Battery.ChargeLevel:F0}%";
 
             if (Battery.IsPluggedIn && Battery.ChargeDischargeRate > 0)
+            {
                 Battery.AdapterPower = Battery.ChargeDischargeRate + Cpu.PackagePower + Gpu.Power;
+            }
             else
+            {
                 Battery.AdapterPower = 0;
+            }
 
             OnPropertyChanged(nameof(Battery));
             if (_dashboardActive) InvalidateCharts?.Invoke();
-        });
+        }
+        );
     }
 
     private void OnNetworkUpdated()
@@ -484,7 +513,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             NetSummary = $"{Net.DownloadFormatted} / {Net.UploadFormatted}";
             OnPropertyChanged(nameof(Net));
             if (_dashboardActive) InvalidateCharts?.Invoke();
-        });
+        }
+        );
     }
 
     private void OnDiskUpdated()
@@ -493,7 +523,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         {
             DiskSummary = $"{Disk.TotalUsagePercent:F0}% used";
             OnPropertyChanged(nameof(Disk));
-        });
+        }
+        );
     }
 
     private void OnWeatherUpdated()
@@ -504,7 +535,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             foreach (var f in Weather.LatestForecast)
                 ForecastItems.Add(f);
             OnPropertyChanged(nameof(Weather));
-        });
+        }
+        );
     }
 
     private void OnProcessesUpdated()
@@ -519,7 +551,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             foreach (var p in Processes.LatestMemorySnapshot)
                 TopMemoryProcesses.Add(p);
             OnPropertyChanged(nameof(Processes));
-        });
+        }
+        );
     }
 
     private void OnBluetoothUpdated()
@@ -530,7 +563,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             foreach (var d in Bluetooth.LatestDevices)
                 BluetoothDevices.Add(d);
             OnPropertyChanged(nameof(Bluetooth));
-        });
+        }
+        );
     }
 
     private void OnUptimeUpdated()
@@ -538,7 +572,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _dispatcher.BeginInvoke(() =>
         {
             OnPropertyChanged(nameof(Uptime));
-        });
+        }
+        );
     }
 
     public void RefreshWeatherDisplay()
@@ -549,7 +584,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             foreach (var f in Weather.LatestForecast)
                 ForecastItems.Add(f);
             OnPropertyChanged(nameof(Weather));
-        });
+        }
+        );
     }
 
     public event Action? InvalidateCharts;
@@ -557,7 +593,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     private static void PushValue(List<double> values, double newValue)
     {
         if (values.Count >= MaxDataPoints)
+        {
             values.RemoveAt(0);
+        }
         values.Add(newValue);
     }
 

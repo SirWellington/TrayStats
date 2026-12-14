@@ -39,7 +39,9 @@ public sealed class BluetoothMonitorService : IMonitorService
     private async void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             return;
+        }
 
         try
         {
@@ -61,7 +63,8 @@ public sealed class BluetoothMonitorService : IMonitorService
         {
             // Query connected classic Bluetooth devices
             var connectedSelector = BluetoothDevice.GetDeviceSelectorFromConnectionStatus(
-                BluetoothConnectionStatus.Connected);
+                BluetoothConnectionStatus.Connected
+            );
             var connectedDevices = await DeviceInformation.FindAllAsync(connectedSelector);
 
             var connectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -79,12 +82,14 @@ public sealed class BluetoothMonitorService : IMonitorService
                     DeviceType = deviceType,
                     Icon = GetDeviceIcon(deviceType),
                     BatteryPercent = null
-                });
+                }
+                );
             }
 
             // Query connected BLE devices
             var connectedBleSelector = BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(
-                BluetoothConnectionStatus.Connected);
+                BluetoothConnectionStatus.Connected
+            );
             var connectedBleDevices = await DeviceInformation.FindAllAsync(connectedBleSelector);
 
             foreach (var dev in connectedBleDevices)
@@ -100,7 +105,8 @@ public sealed class BluetoothMonitorService : IMonitorService
                     DeviceType = deviceType,
                     Icon = GetDeviceIcon(deviceType),
                     BatteryPercent = null
-                });
+                }
+                );
             }
 
             // Also list paired-but-disconnected devices for reference
@@ -119,7 +125,8 @@ public sealed class BluetoothMonitorService : IMonitorService
                     DeviceType = deviceType,
                     Icon = GetDeviceIcon(deviceType),
                     BatteryPercent = null
-                });
+                }
+                );
             }
         }
         catch { }
@@ -135,18 +142,28 @@ public sealed class BluetoothMonitorService : IMonitorService
             || lower.Contains("speaker") || lower.Contains("earbuds") || lower.Contains("airpods")
             || lower.Contains("buds") || lower.Contains("jabra") || lower.Contains("sony wh")
             || lower.Contains("beats"))
+        {
             return "Audio";
+        }
         if (lower.Contains("mouse") || lower.Contains("trackpad") || lower.Contains("trackball")
             || lower.Contains("tk-ms"))
+        {
             return "Mouse";
+        }
         if (lower.Contains("keyboard") || lower.Contains("keychron") || lower.Contains("hhkb"))
+        {
             return "Keyboard";
+        }
         if (lower.Contains("controller") || lower.Contains("gamepad") || lower.Contains("xbox")
             || lower.Contains("dualsense") || lower.Contains("dualshock"))
+        {
             return "Controller";
+        }
         if (lower.Contains("phone") || lower.Contains("iphone") || lower.Contains("galaxy")
             || lower.Contains("pixel"))
+        {
             return "Phone";
+        }
         return "Other";
     }
 

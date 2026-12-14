@@ -88,7 +88,9 @@ public sealed class GpuMonitorService : IMonitorService
             foreach (var hw in hardware)
             {
                 if (hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+                {
                     gpus.Add(hw);
+                }
             }
         }
         catch { return; }
@@ -136,7 +138,8 @@ public sealed class GpuMonitorService : IMonitorService
             var bEntry = _gpuMap.Values.FirstOrDefault(e => ReferenceEquals(e.GpuData, b));
             if (aEntry == null || bEntry == null || aEntry.Hardware == null || bEntry.Hardware == null) return 0;
             return GpuPriority(bEntry.Hardware.HardwareType) - GpuPriority(aEntry.Hardware.HardwareType);
-        });
+        }
+        );
 
         // Re-sort map values to match AllGpus order for priority selection
         foreach (var kvp in _gpuMap)
@@ -193,9 +196,13 @@ public sealed class GpuMonitorService : IMonitorService
 
             bool shouldSwitch = false;
             if (currentLoad < IdleThreshold && bestLoad < IdleThreshold)
+            {
                 shouldSwitch = GpuPriority(best.Hardware!.HardwareType) > GpuPriority(current.Hardware!.HardwareType);
+            }
             else
+            {
                 shouldSwitch = bestLoad - currentLoad > SwitchThreshold;
+            }
 
             return shouldSwitch ? best : current;
         }
@@ -261,11 +268,15 @@ public sealed class GpuMonitorService : IMonitorService
                         break;
                     case SensorType.Fan:
                         if (data.FanSpeed == 0 || val > 0)
+                        {
                             data.FanSpeed = val;
+                        }
                         break;
                     case SensorType.Control:
                         if (data.FanPercent == 0 || val > 0)
+                        {
                             data.FanPercent = val;
+                        }
                         break;
                     // D3D shared memory is system RAM lent to the GPU, not VRAM -- exclude it
                     case SensorType.SmallData when sensor.Name.Contains("Memory Used") && !sensor.Name.Contains("Shared"):
@@ -284,7 +295,9 @@ public sealed class GpuMonitorService : IMonitorService
             }
 
             if (data.CoreLoad == 0 && bestD3DLoad > 0)
+            {
                 data.CoreLoad = bestD3DLoad;
+            }
         }
         catch { }
     }

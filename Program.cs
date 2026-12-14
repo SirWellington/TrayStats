@@ -48,11 +48,13 @@ public static class Program
         var deviceName = Environment.GetEnvironmentVariable("TRAYSTATS_MQTT_DEVICE_NAME");
         var portText = Environment.GetEnvironmentVariable("TRAYSTATS_MQTT_PORT") ?? "1883";
 
-        if (string.IsNullOrWhiteSpace(host)
+        bool missingCredentials = string.IsNullOrWhiteSpace(host)
             || string.IsNullOrWhiteSpace(username)
-            || string.IsNullOrEmpty(password)
-            || !int.TryParse(portText, out var port)
-            || port is < 1 or > 65535)
+            || string.IsNullOrEmpty(password);
+        bool invalidPort = !int.TryParse(portText, out var port)
+            || port is < 1 or > 65535;
+
+        if (missingCredentials || invalidPort)
         {
             return 2;
         }
@@ -79,10 +81,14 @@ public static class Program
     private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
         if (e.ExceptionObject is Exception ex)
+        {
             LogCrash(ex);
+        }
 
         if (e.IsTerminating)
+        {
             RestartSelf([]);
+        }
     }
 
     private static void PreloadLocalD3d9()
@@ -91,7 +97,9 @@ public static class Program
         {
             var localDll = Path.Combine(AppContext.BaseDirectory, "d3d9.dll");
             if (File.Exists(localDll))
+            {
                 LoadLibraryW(localDll);
+            }
         }
         catch { }
     }
@@ -119,7 +127,9 @@ public static class Program
             File.WriteAllText(countFile, $"{count}|{DateTime.UtcNow.Ticks}");
 
             if (count > MaxRestarts)
+            {
                 return;
+            }
 
             var exePath = Environment.ProcessPath;
             if (!string.IsNullOrEmpty(exePath))
@@ -128,7 +138,8 @@ public static class Program
                 {
                     FileName = exePath,
                     UseShellExecute = false
-                });
+                }
+                );
             }
         }
         catch { }

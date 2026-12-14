@@ -28,10 +28,12 @@ public sealed class HomeAssistantMqttDiscoveryTests
         Assert.NotEqual(original.Slug, renamed.Slug);
         Assert.Equal(
             HomeAssistantMqttDiscovery.ConfigTopic("homeassistant", original, entity),
-            HomeAssistantMqttDiscovery.ConfigTopic("homeassistant", renamed, entity));
+            HomeAssistantMqttDiscovery.ConfigTopic("homeassistant", renamed, entity)
+        );
         Assert.Equal(
             HomeAssistantMqttDiscovery.StateTopic(original, entity),
-            HomeAssistantMqttDiscovery.StateTopic(renamed, entity));
+            HomeAssistantMqttDiscovery.StateTopic(renamed, entity)
+        );
     }
 
     [Fact]
@@ -43,10 +45,12 @@ public sealed class HomeAssistantMqttDiscoveryTests
 
         Assert.NotEqual(
             HomeAssistantMqttDiscovery.ConfigTopic("homeassistant", first, entity),
-            HomeAssistantMqttDiscovery.ConfigTopic("homeassistant", second, entity));
+            HomeAssistantMqttDiscovery.ConfigTopic("homeassistant", second, entity)
+        );
         Assert.NotEqual(
             HomeAssistantMqttDiscovery.StateTopic(first, entity),
-            HomeAssistantMqttDiscovery.StateTopic(second, entity));
+            HomeAssistantMqttDiscovery.StateTopic(second, entity)
+        );
     }
 
     [Fact]
@@ -58,10 +62,12 @@ public sealed class HomeAssistantMqttDiscoveryTests
             "CPU Load",
             "42",
             Unit: "%",
-            StateClass: "measurement");
+            StateClass: "measurement"
+        );
 
         using var json = JsonDocument.Parse(
-            HomeAssistantMqttDiscovery.BuildConfigJson("homeassistant", device, entity));
+            HomeAssistantMqttDiscovery.BuildConfigJson("homeassistant", device, entity)
+        );
         var root = json.RootElement;
 
         Assert.Equal("CPU Load", root.GetProperty("name").GetString());

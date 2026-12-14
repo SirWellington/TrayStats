@@ -135,6 +135,7 @@ public static class IconGenerator
         return Imaging.CreateBitmapSourceFromHIcon(
             icon.Handle,
             Int32Rect.Empty,
-            BitmapSizeOptions.FromEmptyOptions());
+            BitmapSizeOptions.FromEmptyOptions()
+        );
     }
 }

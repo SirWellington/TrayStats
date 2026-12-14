@@ -12,7 +12,8 @@ internal static class CpuTopology
     {
         public static readonly Info Unknown = new(
             Enumerable.Repeat(true, Environment.ProcessorCount).ToArray(),
-            Array.Empty<int[]>());
+            Array.Empty<int[]>()
+        );
     }
 
     /// <summary>
@@ -28,7 +29,9 @@ internal static class CpuTopology
         try
         {
             if (!GetLogicalProcessorInformationEx(RelationProcessorCore, buf, ref len))
+            {
                 return Info.Unknown;
+            }
 
             var isPPerLp = new bool[lpCount];
             Array.Fill(isPPerLp, true);
@@ -66,7 +69,9 @@ internal static class CpuTopology
             }
 
             if (offset != len || !covered.All(c => c))
+            {
                 return Info.Unknown;
+            }
 
             byte maxEfficiency = efficiencyOfCore.Max();
             bool mixedEfficiency = efficiencyOfCore.Any(e => e != maxEfficiency);

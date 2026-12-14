@@ -102,7 +102,8 @@ internal sealed class ProcessNetworkSampler : IDisposable
                         _status = $"Application network tracking stopped: {ex.Message}";
                         Debug.WriteLine($"Network event reader: {ex.Message}");
                     }
-                });
+                }
+                );
                 lock (_lifecycleLock)
                 {
                     _reader = reader;
@@ -189,12 +190,15 @@ internal sealed class ProcessNetworkSampler : IDisposable
                 Name = p.Key,
                 DownloadBytesPerSec = p.Value.Received / Math.Max(elapsed, 0.001),
                 UploadBytesPerSec = p.Value.Sent / Math.Max(elapsed, 0.001)
-            })
+            }
+            )
             .ToList();
 
         var status = _status;
         if (_session != null && _reader is { IsCompleted: false })
+        {
             status = applications.Count == 0 ? "No application network activity." : string.Empty;
+        }
         return (applications, status);
     }
 

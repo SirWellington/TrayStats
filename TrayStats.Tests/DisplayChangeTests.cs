@@ -23,7 +23,8 @@ public class DisplayChangeTests : IDisposable
 {
     private static readonly string PositionFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "TrayStats", "window.json");
+        "TrayStats", "window.json"
+    );
 
     private static readonly object Gate = new();
     private static readonly ConcurrentQueue<Action> Queue = new();
@@ -47,15 +48,18 @@ public class DisplayChangeTests : IDisposable
             (double workRightPx, double workBottomPx, _) = WorkAreaInPixels(popup);
 
             Assert.True(Math.Abs(rc.Right - workRightPx) <= 2,
-                $"Right edge {rc.Right} should be at the work-area right edge {workRightPx:F1}");
+                $"Right edge {rc.Right} should be at the work-area right edge {workRightPx:F1}"
+            );
             Assert.True(Math.Abs(rc.Bottom - workBottomPx) <= 2,
-                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1}");
+                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1}"
+            );
             Assert.True(rc.Top <= 2, $"Top {rc.Top} should be at the screen top");
             Assert.True(rc.Right - rc.Left > 200, "Sidebar should have a sensible width");
 
             popup.ReleaseDock();
             popup.Close();
-        });
+        }
+        );
     }
 
     [Fact]
@@ -80,13 +84,16 @@ public class DisplayChangeTests : IDisposable
 
             Assert.True(rc.Left >= 0, $"Left {rc.Left} should be back on the virtual desktop");
             Assert.True(Math.Abs(rc.Right - workRightPx) <= 2,
-                $"Right edge {rc.Right} should be at the work-area right edge {workRightPx:F1}");
+                $"Right edge {rc.Right} should be at the work-area right edge {workRightPx:F1}"
+            );
             Assert.True(Math.Abs(rc.Bottom - workBottomPx) <= 2,
-                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1}");
+                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1}"
+            );
 
             popup.ReleaseDock();
             popup.Close();
-        });
+        }
+        );
     }
 
     [Fact]
@@ -107,12 +114,15 @@ public class DisplayChangeTests : IDisposable
 
             var work = SystemParameters.WorkArea;
             Assert.True(popup.Left >= work.Left && popup.Left <= work.Right,
-                $"Left {popup.Left} should be inside the work area {work}");
+                $"Left {popup.Left} should be inside the work area {work}"
+            );
             Assert.True(popup.Top >= work.Top,
-                $"Top {popup.Top} should be inside the work area {work}");
+                $"Top {popup.Top} should be inside the work area {work}"
+            );
 
             popup.Close();
-        });
+        }
+        );
         TryRestorePositionFile();
     }
 
@@ -121,12 +131,16 @@ public class DisplayChangeTests : IDisposable
     private static void EnsureStaThread()
     {
         if (_thread != null)
+        {
             return;
+        }
 
         lock (Gate)
         {
             if (_thread != null)
+            {
                 return;
+            }
 
             _thread = new Thread(() =>
             {
@@ -147,7 +161,8 @@ public class DisplayChangeTests : IDisposable
                     }
                     Thread.Sleep(25);
                 }
-            });
+            }
+            );
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.IsBackground = true;
             _thread.Start();
@@ -160,12 +175,16 @@ public class DisplayChangeTests : IDisposable
         Done.Reset();
         Queue.Enqueue(action);
         if (!Done.Wait(30_000))
+        {
             throw new TimeoutException("WPF work did not complete in time");
+        }
 
         var error = _workError;
         _workError = null;
         if (error != null)
+        {
             throw new Exception("WPF work failed", error);
+        }
     }
 
     // ---- helpers -----------------------------------------------------------
@@ -183,7 +202,8 @@ public class DisplayChangeTests : IDisposable
     private static void InvokeDisplaySettled(DashboardPopup popup)
     {
         var method = typeof(DashboardPopup).GetMethod(
-            "OnDisplaySettled", BindingFlags.Instance | BindingFlags.NonPublic)
+            "OnDisplaySettled", BindingFlags.Instance | BindingFlags.NonPublic
+        )
             ?? throw new MissingMemberException("DashboardPopup.OnDisplaySettled");
         method.Invoke(popup, new object?[] { null, EventArgs.Empty });
     }
@@ -236,7 +256,9 @@ public class DisplayChangeTests : IDisposable
         public static Rect GetWindowRect(IntPtr hwnd)
         {
             if (!GetWindowRectPinv(hwnd, out Rect r))
+            {
                 throw new InvalidOperationException("GetWindowRect failed");
+            }
             return r;
         }
     }

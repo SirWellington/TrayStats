@@ -28,4 +28,5 @@ public sealed record GpuTelemetrySnapshot(
     float MemoryUsed,
     float MemoryTotal,
     float MemoryLoad,
-    float Power);
+    float Power
+);

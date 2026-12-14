@@ -51,7 +51,9 @@ public sealed class NetworkMonitorService : IMonitorService
     private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             return;
+        }
 
         try
         {
@@ -92,7 +94,9 @@ public sealed class NetworkMonitorService : IMonitorService
     private static (long received, long sent) GetTotalBytes()
     {
         if (!NetworkInterface.GetIsNetworkAvailable())
+        {
             return (0, 0);
+        }
 
         long totalReceived = 0;
         long totalSent = 0;
@@ -100,11 +104,15 @@ public sealed class NetworkMonitorService : IMonitorService
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (ni.OperationalStatus != OperationalStatus.Up)
+            {
                 continue;
+            }
 
             if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback
                 or NetworkInterfaceType.Tunnel)
+            {
                 continue;
+            }
 
             var stats = ni.GetIPv4Statistics();
             totalReceived += stats.BytesReceived;

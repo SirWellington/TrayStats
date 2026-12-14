@@ -107,7 +107,8 @@ public sealed class DiskMonitorService : IMonitorService
             };
 
             var matchingHw = storageHwData.FirstOrDefault(s =>
-                s.Name.Contains(drive.Name.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+                s.Name.Contains(drive.Name.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+            );
 
             if (matchingHw != null)
             {

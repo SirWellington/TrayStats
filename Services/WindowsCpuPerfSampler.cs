@@ -39,11 +39,15 @@ internal sealed class WindowsCpuPerfSampler : IDisposable
                 // Older Windows versions may lack this counter; usage still works without it.
                 if (PdhAddEnglishCounter(_query, $@"\Processor Information({instance})\Parking Status",
                         IntPtr.Zero, out _parkingCounters[i]) != 0)
+                {
                     _parkingCounters[i] = IntPtr.Zero;
+                }
             }
 
             if (PdhCollectQueryData(_query) != 0)
+            {
                 Dispose();
+            }
         }
         catch
         {
@@ -55,13 +59,17 @@ internal sealed class WindowsCpuPerfSampler : IDisposable
     {
         if (_query == IntPtr.Zero || usage.Length != _usageCounters.Length || parked.Length != usage.Length ||
             PdhCollectQueryData(_query) != 0)
+        {
             return false;
+        }
 
         for (int i = 0; i < usage.Length; i++)
         {
             if (PdhGetFormattedCounterValue(_usageCounters[i], PdhFmtDouble, out _, out var value) != 0 ||
                 value.Status is not (0 or 1) || !double.IsFinite(value.Value))
+            {
                 return false;
+            }
 
             usage[i] = (float)Math.Clamp(value.Value, 0, 100);
             parked[i] = _parkingCounters[i] != IntPtr.Zero &&
@@ -97,7 +105,8 @@ internal sealed class WindowsCpuPerfSampler : IDisposable
 
     [DllImport("pdh.dll")]
     private static extern int PdhGetFormattedCounterValue(IntPtr counter, uint format, out uint type,
-        out PdhFormattedCounterValue value);
+        out PdhFormattedCounterValue value
+    );
 
     [DllImport("pdh.dll")]
     private static extern int PdhCloseQuery(IntPtr query);
