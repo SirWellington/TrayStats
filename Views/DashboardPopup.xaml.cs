@@ -196,7 +196,9 @@ public partial class DashboardPopup : Window
 
         int reqLeft = abd.rc.Left; // capture request rect for logging
         uint newRc = (uint)SHAppBarMessage(ABM_NEW, ref abd).ToUInt32();
+        RECT rcAfterNew = abd.rc;
         uint queryRc = (uint)SHAppBarMessage(ABM_QUERYPOS, ref abd).ToUInt32();
+        RECT rcAfterQuery = abd.rc;
 
         // The shell may adjust the rect during QUERYPOS (e.g. to avoid the
         // taskbar), which can drop our width. Re-apply it for the right edge so
@@ -204,6 +206,7 @@ public partial class DashboardPopup : Window
         abd.rc.Left = abd.rc.Right - widthPx;
 
         uint setRc = (uint)SHAppBarMessage(ABM_SETPOS, ref abd).ToUInt32();
+        RECT rcAfterSet = abd.rc;
         bool newOk = newRc != 0;
         bool queryOk = queryRc != 0;
         bool setOk = setRc != 0;
@@ -216,6 +219,15 @@ public partial class DashboardPopup : Window
         MONITORINFO miDocked = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(hMonitor, ref miDocked))
             miDocked = mi;
+
+        // TEMPORARY diagnostics: capture the shell's actual app-bar rect after
+        // each call and the live work area it reserved, so we can see what the
+        // shell does to the reservation (and to our window) on each dock cycle.
+        LogDisplay($"appbar: new={newRc} rc=({rcAfterNew.Left},{rcAfterNew.Top},{rcAfterNew.Right},{rcAfterNew.Bottom}) " +
+                   $"query={queryRc} rc=({rcAfterQuery.Left},{rcAfterQuery.Top},{rcAfterQuery.Right},{rcAfterQuery.Bottom}) " +
+                   $"set={setRc} rc=({rcAfterSet.Left},{rcAfterSet.Top},{rcAfterSet.Right},{rcAfterSet.Bottom}) " +
+                   $"liveWork=({miDocked.rcWork.Left},{miDocked.rcWork.Top},{miDocked.rcWork.Right},{miDocked.rcWork.Bottom}) " +
+                   $"liveMonitor=({miDocked.rcMonitor.Left},{miDocked.rcMonitor.Top},{miDocked.rcMonitor.Right},{miDocked.rcMonitor.Bottom})");
 
         var workAreaAfter = SystemParameters.WorkArea;
         LogDock($"Dock: hwnd={hwnd} monitor={hMonitor} scale={scale:F3} widthPx={widthPx} " +
@@ -285,7 +297,8 @@ public partial class DashboardPopup : Window
             SWP_NOZORDER | SWP_NOACTIVATE);
         GetWindowRect(hwnd, out RECT rcFinal);
         LogDisplay($"DockToSide: pin ok={pinOk} requested=({abd.rc.Left},{abd.rc.Top - bleedPx},{abd.rc.Right},{abd.rc.Bottom}) " +
-                   $"actual=({rcFinal.Left},{rcFinal.Top},{rcFinal.Right},{rcFinal.Bottom})");
+                   $"actual=({rcFinal.Left},{rcFinal.Top},{rcFinal.Right},{rcFinal.Bottom}) " +
+                   $"dip=({Width:F1},{Height:F1},{Left:F1},{Top:F1}) scale={scale:F3}");
 
         // Store the actual pinned rect (not the requested one) so the drift
         // check compares against what WPF really produced. WPF's DIP-to-pixel
@@ -334,9 +347,9 @@ public partial class DashboardPopup : Window
             if (drifted || displayChanged)
             {
                 LogDisplay($"re-dock: drifted={drifted} displayChanged={displayChanged} " +
-                           $"actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) " +
-                           $"monitor=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) " +
-                           $"work=({mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom})");
+                           $"actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) expected={_dockRectPx} " +
+                           $"monitor=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) cachedMonitor={_dockMonitorRect} " +
+                           $"work=({mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom}) cachedWork={_dockWorkRect}");
                 RemoveAppBar();
                 _dockedMonitor = IntPtr.Zero;
                 DockToSide();
