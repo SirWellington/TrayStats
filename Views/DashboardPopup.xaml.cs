@@ -291,8 +291,17 @@ public partial class DashboardPopup : Window
         // check compares against what WPF really produced. WPF's DIP-to-pixel
         // rounding makes the window a couple of pixels wider than requested,
         // and comparing against the requested rect would register a "drift"
-        // on every tick and re-dock in a loop.
-        _dockRectPx = rcFinal;
+        // on every tick and re-dock in a loop. If the pin failed, fall back to
+        // the requested rect so the next tick re-pins it.
+        _dockRectPx = pinOk
+            ? rcFinal
+            : new RECT
+            {
+                Left = abd.rc.Left,
+                Top = abd.rc.Top - bleedPx,
+                Right = abd.rc.Right,
+                Bottom = abd.rc.Bottom
+            };
         _lastDockUtc = DateTime.UtcNow;
     }
 
