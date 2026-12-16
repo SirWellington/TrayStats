@@ -8,6 +8,7 @@ public partial class MqttSettingsWindow : Window
 {
     public bool MqttEnabled { get; private set; }
     public string DeviceName { get; private set; } = string.Empty;
+    public bool DeviceNamePinned { get; private set; }
     public string BrokerHost { get; private set; } = string.Empty;
     public int BrokerPort { get; private set; } = 1883;
     public string Username { get; private set; } = string.Empty;
@@ -55,6 +56,7 @@ public partial class MqttSettingsWindow : Window
 
         MqttEnabled = EnabledCheckBox.IsChecked == true;
         DeviceName = DeviceNameTextBox.Text.Trim();
+        DeviceNamePinned = !string.IsNullOrWhiteSpace(DeviceName);
         BrokerHost = host;
         BrokerPort = port;
         Username = username;
@@ -78,12 +80,6 @@ public partial class MqttSettingsWindow : Window
         if (EnabledCheckBox.IsChecked == true && string.IsNullOrWhiteSpace(host))
         {
             StatusTextBlock.Text = "Enter the broker host before enabling MQTT publishing.";
-            return false;
-        }
-
-        if (EnabledCheckBox.IsChecked == true && string.IsNullOrWhiteSpace(DeviceNameTextBox.Text))
-        {
-            StatusTextBlock.Text = "Enter the Home Assistant device name.";
             return false;
         }
 
