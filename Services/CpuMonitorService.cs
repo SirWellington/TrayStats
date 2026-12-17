@@ -33,7 +33,9 @@ public sealed class CpuMonitorService : IMonitorService
             Update();
 
             if (_needsFallback && _context.TickCount % 5 == 0)
+            {
                 UpdateFallback();
+            }
 
             DataUpdated?.Invoke();
         }
@@ -56,7 +58,9 @@ public sealed class CpuMonitorService : IMonitorService
             {
                 if (sensor.SensorType == SensorType.Load &&
                     TryParseCoreIndex(sensor.Name, out int index))
+                {
                     coreCount = Math.Max(coreCount, index + 1);
+                }
             }
 
             Data.CoreCount = coreCount > 0 ? coreCount : Environment.ProcessorCount;
@@ -64,7 +68,9 @@ public sealed class CpuMonitorService : IMonitorService
 
             _topology = CpuTopology.Get();
             for (int i = 0; i < Data.ThreadCount; i++)
+            {
                 Data.Cores.Add(new CpuCoreData { CoreIndex = i, IsPCore = _topology.IsPPerLp[i] });
+            }
 
             break;
         }
@@ -78,7 +84,9 @@ public sealed class CpuMonitorService : IMonitorService
             foreach (var sensor in hw.Sensors)
             {
                 if (sensor.SensorType == SensorType.Temperature && sensor.Value.HasValue)
+                {
                     return;
+                }
             }
         }
         _needsFallback = true;
@@ -100,7 +108,9 @@ public sealed class CpuMonitorService : IMonitorService
                 if (sensor.Value is not { } val) continue;
 
                 if (sensor.SensorType == SensorType.Temperature)
+                {
                     tempAvailable = true;
+                }
 
                 switch (sensor.SensorType)
                 {
@@ -113,7 +123,9 @@ public sealed class CpuMonitorService : IMonitorService
                         break;
                     case SensorType.Temperature when sensor.Name.StartsWith("CPU Core #"):
                         if (TryParseCoreIndex(sensor.Name, out int tempIdx))
+                        {
                             SetCoreSensors(tempIdx, temperature: val);
+                        }
                         if (val > fallbackTemp) fallbackTemp = val;
                         break;
                     case SensorType.Temperature:
@@ -122,7 +134,9 @@ public sealed class CpuMonitorService : IMonitorService
 
                     case SensorType.Clock when sensor.Name.StartsWith("CPU Core #"):
                         if (TryParseCoreIndex(sensor.Name, out int clkIdx))
+                        {
                             SetCoreSensors(clkIdx, clock: val);
+                        }
                         if (val > maxClock) maxClock = val;
                         break;
                     case SensorType.Clock when sensor.Name.Contains("Core"):
@@ -134,7 +148,9 @@ public sealed class CpuMonitorService : IMonitorService
                         break;
                     case SensorType.Power:
                         if (Data.PackagePower == 0 && val > fallbackPower)
+                        {
                             fallbackPower = val;
+                        }
                         break;
                 }
             }
@@ -204,7 +220,8 @@ public sealed class CpuMonitorService : IMonitorService
                 try
                 {
                     using var searcher = new ManagementObjectSearcher(@"root\WMI",
-                        "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
+                        "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature"
+                    );
                     float maxTemp = 0;
                     foreach (var obj in searcher.Get())
                     {
@@ -229,7 +246,9 @@ public sealed class CpuMonitorService : IMonitorService
         var numSpan = name.AsSpan(hashPos + 1);
         int spacePos = numSpan.IndexOf(' ');
         if (spacePos > 0)
+        {
             numSpan = numSpan[..spacePos];
+        }
 
         if (int.TryParse(numSpan, out int parsed))
         {

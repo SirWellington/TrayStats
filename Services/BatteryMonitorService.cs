@@ -86,11 +86,17 @@ public sealed class BatteryMonitorService : IMonitorService
             }
 
             if (powerW.HasValue)
+            {
                 Data.ChargeDischargeRate = powerW.Value;
+            }
             else if (currentA.HasValue && Data.Voltage > 0)
+            {
                 Data.ChargeDischargeRate = currentA.Value * Data.Voltage;
+            }
             else if (currentA.HasValue)
+            {
                 Data.ChargeDischargeRate = currentA.Value;
+            }
 
             var status = new SYSTEM_POWER_STATUS();
             if (GetSystemPowerStatus(ref status))
@@ -99,7 +105,9 @@ public sealed class BatteryMonitorService : IMonitorService
                 Data.IsCharging = (status.BatteryFlag & 8) != 0;
 
                 if (Data.ChargeLevel == 0 && status.BatteryLifePercent != 255)
+                {
                     Data.ChargeLevel = status.BatteryLifePercent;
+                }
 
                 if (Data.IsPluggedIn && Data.ChargeLevel >= 99.5f)
                 {
@@ -146,7 +154,9 @@ public sealed class BatteryMonitorService : IMonitorService
             }
 
             if (Data.DesignedCapacity > 0 && Data.FullChargeCapacity > 0)
+            {
                 Data.BatteryHealth = (Data.FullChargeCapacity / Data.DesignedCapacity) * 100f;
+            }
         }
         catch { }
     }

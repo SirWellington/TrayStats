@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 
@@ -20,7 +21,8 @@ public static class WindowPositionStore
 {
     private static string StorageDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "TrayStats");
+        "TrayStats"
+    );
 
     private static string FilePath => Path.Combine(StorageDirectory, "window.json");
 
@@ -29,13 +31,16 @@ public static class WindowPositionStore
         try
         {
             if (!File.Exists(FilePath))
+            {
                 return null;
+            }
 
             var json = File.ReadAllText(FilePath);
             return JsonSerializer.Deserialize<WindowPosition>(json);
         }
-        catch
+        catch (Exception ex)
         {
+            Debug.WriteLine($"WindowPositionStore: failed to load saved window position: {ex}");
             return null;
         }
     }
@@ -48,9 +53,10 @@ public static class WindowPositionStore
             var json = JsonSerializer.Serialize(position);
             File.WriteAllText(FilePath, json);
         }
-        catch
+        catch (Exception ex)
         {
             // Saving is best-effort; never let it break the app.
+            Debug.WriteLine($"WindowPositionStore: failed to save window position: {ex}");
         }
     }
 }

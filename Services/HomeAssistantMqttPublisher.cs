@@ -43,7 +43,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     public async Task ApplySettingsAsync(Settings settings)
     {
         if (_disposed)
+        {
             return;
+        }
 
         _timer.Stop();
         await _operationLock.WaitAsync();
@@ -92,10 +94,14 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     private async Task PublishTickAsync()
     {
         if (_disposed || !_settings.MqttEnabled || _identity is null)
+        {
             return;
+        }
 
         if (!await _operationLock.WaitAsync(0))
+        {
             return;
+        }
 
         try
         {
@@ -108,7 +114,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
                 }
 
                 if (!await ConnectAsync())
+                {
                     return;
+                }
             }
 
             await ApplyDiscoverySchemaMigrationAsync();
@@ -125,29 +133,36 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
                     await PublishAsync(
                         HomeAssistantMqttDiscovery.ConfigTopic(DiscoveryPrefix, _identity, entity),
                         HomeAssistantMqttDiscovery.BuildConfigJson(DiscoveryPrefix, _identity, entity),
-                        retain: true);
+                        retain: true
+                    );
                 }
 
                 await PublishAsync(
                     HomeAssistantMqttDiscovery.StateTopic(_identity, entity),
                     entity.State ?? string.Empty,
-                    retain: true);
+                    retain: true
+                );
 
                 if (entity.Attributes is not null)
                 {
                     await PublishAsync(
                         HomeAssistantMqttDiscovery.AttributesTopic(_identity, entity),
                         JsonSerializer.Serialize(entity.Attributes),
-                        retain: true);
+                        retain: true
+                    );
                 }
             }
 
             _snapshotCount++;
             if (_snapshotCount >= 4)
+            {
                 await RemoveStaleEntitiesAsync(currentKeys);
+            }
 
             if (DateTime.UtcNow - _connectedAt > TimeSpan.FromSeconds(10))
+            {
                 SetStatus("Connected");
+            }
         }
         catch (Exception ex)
         {
@@ -203,13 +218,17 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     {
         var previous = _settings.MqttKnownEntities.ToHashSet(StringComparer.Ordinal);
         if (previous.SetEquals(currentKeys))
+        {
             return;
+        }
 
         foreach (var oldKey in previous.Except(currentKeys, StringComparer.Ordinal))
         {
             var parts = oldKey.Split('/', 2);
             if (parts.Length != 2)
+            {
                 continue;
+            }
 
             var entity = new MqttEntityState(parts[1], parts[1], null, Component: parts[0]);
             await PublishAsync(HomeAssistantMqttDiscovery.ConfigTopic(DiscoveryPrefix, _identity!, entity), string.Empty, retain: true);
@@ -224,14 +243,18 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     private async Task ApplyDiscoverySchemaMigrationAsync()
     {
         if (_settings.MqttDiscoverySchemaVersion >= 1)
+        {
             return;
+        }
 
         var previous = _settings.MqttKnownEntities.ToArray();
         foreach (var key in previous)
         {
             var parts = key.Split('/', 2);
             if (parts.Length != 2)
+            {
                 continue;
+            }
 
             var entity = new MqttEntityState(parts[1], parts[1], null, Component: parts[0]);
             await PublishAsync(HomeAssistantMqttDiscovery.ConfigTopic(DiscoveryPrefix, _identity!, entity), string.Empty, retain: true);
@@ -240,7 +263,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
         }
 
         if (previous.Length > 0)
+        {
             await Task.Delay(500);
+        }
 
         _settings.MqttKnownEntities = Array.Empty<string>();
         _settings.MqttDiscoverySchemaVersion = 1;
@@ -252,7 +277,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     private async Task PublishAsync(string topic, string payload, bool retain)
     {
         if (_client is null || !_client.IsConnected)
+        {
             return;
+        }
 
         var message = new MqttApplicationMessageBuilder()
             .WithTopic(topic)
@@ -266,7 +293,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     private async Task DisconnectAsync(bool publishOffline)
     {
         if (_client is null)
+        {
             return;
+        }
 
         try
         {
@@ -296,7 +325,8 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
         int port,
         string username,
         string password,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         IMqttClient? client = null;
         try
@@ -331,7 +361,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     private void SetStatus(string status)
     {
         if (string.Equals(_status, status, StringComparison.Ordinal))
+        {
             return;
+        }
         _status = status;
         StatusChanged?.Invoke(status);
     }
@@ -339,7 +371,9 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
     public void Dispose()
     {
         if (_disposed)
+        {
             return;
+        }
 
         _disposed = true;
         _timer.Stop();
@@ -355,7 +389,8 @@ public sealed class HomeAssistantMqttPublisher : IDisposable
             {
                 _operationLock.Release();
             }
-        });
+        }
+        );
 
         if (cleanupTask.Wait(TimeSpan.FromSeconds(3)))
         {

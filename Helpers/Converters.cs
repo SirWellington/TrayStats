@@ -21,7 +21,9 @@ public class PercentOfTrackWidthConverter : IMultiValueConverter
         double width = values[1] is double dWidth ? dWidth : 0;
 
         if (!double.IsFinite(percentage) || !double.IsFinite(width))
+        {
             return 0.0;
+        }
 
         return Math.Max(0, width) * Math.Clamp(percentage, 0, 100) / 100.0;
     }
@@ -41,9 +43,13 @@ public class PercentToWidthConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is float f)
+        {
             return Math.Max(0, Math.Min(MaxWidth, f / 100.0 * MaxWidth));
+        }
         if (value is double d)
+        {
             return Math.Max(0, Math.Min(MaxWidth, d / 100.0 * MaxWidth));
+        }
         return 0.0;
     }
 
@@ -61,9 +67,13 @@ public class PercentToWidthLargeConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is float f)
+        {
             return Math.Max(0, Math.Min(MaxWidth, f / 100.0 * MaxWidth));
+        }
         if (value is double d)
+        {
             return Math.Max(0, Math.Min(MaxWidth, d / 100.0 * MaxWidth));
+        }
         return 0.0;
     }
 
@@ -76,7 +86,9 @@ public class BoolToVisibilityConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is bool b && b)
+        {
             return Visibility.Visible;
+        }
         return Visibility.Collapsed;
     }
 
@@ -98,7 +110,9 @@ public class SensorValueConverter : IValueConverter
         else if (value is double d) v = d;
 
         if (v == 0)
+        {
             return "N/A";
+        }
 
         string fmt = parameter as string ?? "{0:F0}";
         return string.Format(fmt, v);
@@ -119,7 +133,9 @@ public class WeatherTemperatureConverter : IValueConverter
         else if (value is double d) v = d;
 
         if (v == 0 && parameter?.ToString() != "no_na")
+        {
             return "N/A";
+        }
 
         bool useF = UseFahrenheit;
         string fmt = parameter as string ?? "{0:F0}";
@@ -156,11 +172,17 @@ public class BatteryLevelToBrushConverter : IValueConverter
 
         Color c;
         if (pct <= 20)
+        {
             c = Lerp(Red, Orange, pct / 20.0);
+        }
         else if (pct <= 50)
+        {
             c = Lerp(Orange, Yellow, (pct - 20) / 30.0);
+        }
         else
+        {
             c = Lerp(Yellow, Green, (pct - 50) / 50.0);
+        }
 
         var brush = new SolidColorBrush(c);
         brush.Freeze();
@@ -173,7 +195,8 @@ public class BatteryLevelToBrushConverter : IValueConverter
         return Color.FromRgb(
             (byte)(a.R + (b.R - a.R) * t),
             (byte)(a.G + (b.G - a.G) * t),
-            (byte)(a.B + (b.B - a.B) * t));
+            (byte)(a.B + (b.B - a.B) * t)
+        );
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

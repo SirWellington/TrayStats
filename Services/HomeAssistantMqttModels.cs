@@ -12,11 +12,13 @@ public sealed record MqttEntityState(
     string? DeviceClass = null,
     string? StateClass = null,
     string? Icon = null,
-    IReadOnlyDictionary<string, object?>? Attributes = null);
+    IReadOnlyDictionary<string, object?>? Attributes = null
+);
 
 public sealed record MqttTelemetrySnapshot(
     string DeviceName,
-    IReadOnlyList<MqttEntityState> Entities);
+    IReadOnlyList<MqttEntityState> Entities
+);
 
 public sealed record MqttDeviceIdentity(string Name, string Id, string Slug)
 {
@@ -54,7 +56,8 @@ public static class HomeAssistantMqttDiscovery
     public static string BuildConfigJson(
         string discoveryPrefix,
         MqttDeviceIdentity device,
-        MqttEntityState entity)
+        MqttEntityState entity
+    )
     {
         var config = new Dictionary<string, object?>
         {
@@ -75,20 +78,30 @@ public static class HomeAssistantMqttDiscovery
         };
 
         if (!string.IsNullOrWhiteSpace(entity.Unit))
+        {
             config["unit_of_measurement"] = entity.Unit;
+        }
         if (!string.IsNullOrWhiteSpace(entity.DeviceClass))
+        {
             config["device_class"] = entity.DeviceClass;
+        }
         if (!string.IsNullOrWhiteSpace(entity.StateClass))
+        {
             config["state_class"] = entity.StateClass;
+        }
         if (!string.IsNullOrWhiteSpace(entity.Icon))
+        {
             config["icon"] = entity.Icon;
+        }
         if (entity.Component == "binary_sensor")
         {
             config["payload_on"] = "ON";
             config["payload_off"] = "OFF";
         }
         if (entity.Attributes is not null)
+        {
             config["json_attributes_topic"] = AttributesTopic(device, entity);
+        }
 
         return JsonSerializer.Serialize(config);
     }

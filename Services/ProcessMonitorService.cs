@@ -63,7 +63,9 @@ public sealed class ProcessMonitorService : IMonitorService
     private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             return;
+        }
 
         try
         {
@@ -102,15 +104,20 @@ public sealed class ProcessMonitorService : IMonitorService
             double memMb = memBytes / (1024.0 * 1024.0);
 
             if (grouped.TryGetValue(name, out var existing))
+            {
                 grouped[name] = (existing.Cpu + cpuPercent, existing.MemMb + memMb, existing.Count + 1);
+            }
             else
+            {
                 grouped[name] = (cpuPercent, memMb, 1);
+            }
         }
 
         var all = grouped
             .Where(kv => !string.Equals(kv.Key, "Idle", StringComparison.OrdinalIgnoreCase)
                       && !string.Equals(kv.Key, "System", StringComparison.OrdinalIgnoreCase)
-                      && !string.Equals(kv.Key, _ownProcessName, StringComparison.OrdinalIgnoreCase))
+                      && !string.Equals(kv.Key, _ownProcessName, StringComparison.OrdinalIgnoreCase)
+            )
             .Select(kv => new ProcessInfo
             {
                 Name = kv.Key,
@@ -118,7 +125,8 @@ public sealed class ProcessMonitorService : IMonitorService
                 MemoryMb = Math.Round(kv.Value.MemMb, 0),
                 MemoryPercent = totalPhysicalMb > 0 ? Math.Round((kv.Value.MemMb / totalPhysicalMb) * 100, 1) : 0,
                 InstanceCount = kv.Value.Count
-            })
+            }
+            )
             .ToList();
 
         var top = all.OrderByDescending(p => p.CpuPercent).Take(5).ToList();
@@ -153,7 +161,8 @@ public sealed class ProcessMonitorService : IMonitorService
         try
         {
             using var searcher = new System.Management.ManagementObjectSearcher(
-                "SELECT TotalVisibleMemorySize FROM Win32_OperatingSystem");
+                "SELECT TotalVisibleMemorySize FROM Win32_OperatingSystem"
+            );
             foreach (var obj in searcher.Get())
             {
                 try

@@ -28,7 +28,9 @@ public partial class MqttSettingsWindow : Window
     private async void TestButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryReadConnectionFields(out var host, out var port, out var username, out var password))
+        {
             return;
+        }
 
         TestButton.IsEnabled = false;
         StatusTextBlock.Text = "Connecting to the MQTT broker…";
@@ -52,7 +54,9 @@ public partial class MqttSettingsWindow : Window
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryReadConnectionFields(out var host, out var port, out var username, out var password))
+        {
             return;
+        }
 
         MqttEnabled = EnabledCheckBox.IsChecked == true;
         DeviceName = DeviceNameTextBox.Text.Trim();

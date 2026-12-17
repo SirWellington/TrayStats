@@ -29,7 +29,9 @@ public sealed class ThemeManager
         };
 
         if (_isLight == isLight)
+        {
             return;
+        }
 
         var dictionaries = Application.Current.Resources.MergedDictionaries;
         var palette = new ResourceDictionary
@@ -39,9 +41,13 @@ public sealed class ThemeManager
 
         // The startup dictionary is the dark palette; subsequent changes replace it.
         if (_activePalette == null)
+        {
             dictionaries[0] = palette;
+        }
         else
+        {
             dictionaries[dictionaries.IndexOf(_activePalette)] = palette;
+        }
 
         _activePalette = palette;
         _isLight = isLight;
@@ -52,7 +58,8 @@ public sealed class ThemeManager
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            );
             // Windows treats a missing value as light. SystemUsesLightTheme affects
             // the taskbar; AppsUseLightTheme controls application appearance.
             return key?.GetValue("AppsUseLightTheme") is not int value || value != 0;

@@ -30,6 +30,8 @@ public partial class DashboardPopup : Window
         InitializeComponent();
         SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
+        IsVisibleChanged += OnIsVisibleChangedEvent;
+        LogBoot();
     }
 
     public event Action? DashboardHidden;
@@ -55,10 +57,14 @@ public partial class DashboardPopup : Window
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is DashboardViewModel oldVm)
+        {
             oldVm.InvalidateCharts -= OnInvalidateCharts;
+        }
 
         if (e.NewValue is DashboardViewModel newVm)
+        {
             newVm.InvalidateCharts += OnInvalidateCharts;
+        }
     }
 
     private void OnInvalidateCharts()
@@ -76,7 +82,9 @@ public partial class DashboardPopup : Window
             {
                 var container = gpuContainer.ItemContainerGenerator.ContainerFromIndex(i) as DependencyObject;
                 if (container != null)
+                {
                     FindAndInvalidateSparklineCharts(container);
+                }
             }
         }
     }
@@ -87,9 +95,13 @@ public partial class DashboardPopup : Window
         {
             var child = VisualTreeHelper.GetChild(parent, i);
             if (child is SparklineChart chart)
+            {
                 chart.InvalidateValues();
+            }
             else
+            {
                 FindAndInvalidateSparklineCharts(child);
+            }
         }
     }
 
@@ -98,7 +110,9 @@ public partial class DashboardPopup : Window
         if (SidebarMode)
         {
             if (_dockSuspended)
+            {
                 return;
+            }
 
             // Keep the docked sidebar visible when it is re-shown.
             Show();
@@ -111,7 +125,9 @@ public partial class DashboardPopup : Window
         // Respect a user-chosen position (this session or a previous one). Only
         // fall back to the tray corner when the window has not been moved.
         if (!_userMoved && !RestoreSavedPosition())
+        {
             PositionNearTray();
+        }
 
         Show();
         Activate();
@@ -131,6 +147,8 @@ public partial class DashboardPopup : Window
     private RECT _dockWorkRect;
     private int _dockWidthPx;
     private double _dockWidthDip;
+    private RECT _dockRectPx;
+    private DateTime _lastDockUtc;
     private DispatcherTimer? _remoteDesktopTimer;
     private IntPtr _fullscreenRemoteDesktop = IntPtr.Zero;
     private bool _dockSuspended;
@@ -144,8 +162,17 @@ public partial class DashboardPopup : Window
     {
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
         bool resuming = _dockSuspended;
+        LogDisplay($"DockToSide: enter hwnd={hwnd} resuming={resuming} sidebarMode={SidebarMode}");
+
+        // Mark the dock as in progress before the nested CheckRemoteDesktop call
+        // near the end of this method can run, so its re-dock grace period sees
+        // a fresh timestamp and does not re-enter DockToSide in a loop.
+        _lastDockUtc = DateTime.UtcNow;
+
         if (!SidebarMode)
+        {
             _dockWidthDip = Width;
+        }
 
         // Re-dock cleanly if we were already docked (e.g. after a DPI change).
         if (SidebarMode && !resuming)
@@ -154,13 +181,14 @@ public partial class DashboardPopup : Window
             SidebarMode = false;
         }
 
-        IntPtr hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        if (hMonitor == IntPtr.Zero)
-            hMonitor = GetPrimaryMonitor();
+        IntPtr hMonitor = ChooseDockMonitor(hwnd);
 
         MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(hMonitor, ref mi))
+        {
+            LogDisplay($"DockToSide: GetMonitorInfo FAILED hMonitor={hMonitor} err={Marshal.GetLastWin32Error()}");
             return;
+        }
 
         double scale = GetMonitorDpiScale(hMonitor);
         int widthPx = (int)Math.Round(_dockWidthDip * scale);
@@ -184,7 +212,9 @@ public partial class DashboardPopup : Window
 
         int reqLeft = abd.rc.Left; // capture request rect for logging
         uint newRc = (uint)SHAppBarMessage(ABM_NEW, ref abd).ToUInt32();
+        RECT rcAfterNew = abd.rc;
         uint queryRc = (uint)SHAppBarMessage(ABM_QUERYPOS, ref abd).ToUInt32();
+        RECT rcAfterQuery = abd.rc;
 
         // The shell may adjust the rect during QUERYPOS (e.g. to avoid the
         // taskbar), which can drop our width. Re-apply it for the right edge so
@@ -192,9 +222,31 @@ public partial class DashboardPopup : Window
         abd.rc.Left = abd.rc.Right - widthPx;
 
         uint setRc = (uint)SHAppBarMessage(ABM_SETPOS, ref abd).ToUInt32();
+        RECT rcAfterSet = abd.rc;
         bool newOk = newRc != 0;
         bool queryOk = queryRc != 0;
         bool setOk = setRc != 0;
+
+        // The shell shrinks the work area to exclude the docked strip once the
+        // app bar is registered, so the work rect read before registration
+        // (mi.rcWork) is stale. Re-read it so the dock-integrity watcher
+        // compares the live work area against the post-dock work area; otherwise
+        // it registers a "display change" on every tick and re-docks in a loop.
+        MONITORINFO miDocked = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(hMonitor, ref miDocked))
+        {
+            miDocked = mi;
+        }
+
+        // TEMPORARY diagnostics: capture the shell's actual app-bar rect after
+        // each call and the live work area it reserved, so we can see what the
+        // shell does to the reservation (and to our window) on each dock cycle.
+        LogDisplay($"appbar: new={newRc} rc=({rcAfterNew.Left},{rcAfterNew.Top},{rcAfterNew.Right},{rcAfterNew.Bottom}) " +
+                   $"query={queryRc} rc=({rcAfterQuery.Left},{rcAfterQuery.Top},{rcAfterQuery.Right},{rcAfterQuery.Bottom}) " +
+                   $"set={setRc} rc=({rcAfterSet.Left},{rcAfterSet.Top},{rcAfterSet.Right},{rcAfterSet.Bottom}) " +
+                   $"liveWork=({miDocked.rcWork.Left},{miDocked.rcWork.Top},{miDocked.rcWork.Right},{miDocked.rcWork.Bottom}) " +
+                   $"liveMonitor=({miDocked.rcMonitor.Left},{miDocked.rcMonitor.Top},{miDocked.rcMonitor.Right},{miDocked.rcMonitor.Bottom})"
+        );
 
         var workAreaAfter = SystemParameters.WorkArea;
         LogDock($"Dock: hwnd={hwnd} monitor={hMonitor} scale={scale:F3} widthPx={widthPx} " +
@@ -203,7 +255,8 @@ public partial class DashboardPopup : Window
                 $"reqLeft={reqLeft} new={newOk}({newRc}) query={queryOk}({queryRc}) set={setOk}({setRc}) " +
                 $"finalRc=({abd.rc.Left},{abd.rc.Top},{abd.rc.Right},{abd.rc.Bottom}) " +
                 $"workAreaBefore=({workAreaBefore.Left},{workAreaBefore.Top},{workAreaBefore.Right},{workAreaBefore.Bottom}) " +
-                $"workAreaAfter=({workAreaAfter.Left},{workAreaAfter.Top},{workAreaAfter.Right},{workAreaAfter.Bottom})");
+                $"workAreaAfter=({workAreaAfter.Left},{workAreaAfter.Top},{workAreaAfter.Right},{workAreaAfter.Bottom})"
+        );
 
         // Match the WPF window (DIPs) to the shell-approved app-bar rect (px).
         // Bleed 1 DIP past the top/right screen edges so WPF's pixel rounding
@@ -222,9 +275,15 @@ public partial class DashboardPopup : Window
         RootBorder.Margin = new Thickness(0);
         RootBorder.CornerRadius = new CornerRadius(0);
 
+        // A drop shadow on a window-filling border is meaningless at the screen
+        // edge and forces the whole panel through a bitmap-effect texture;
+        // unrendered regions of that texture show up as black. Clear it while
+        // docked and restore it in Undock.
+        RootBorder.Effect = null;
+
         _dockedMonitor = hMonitor;
-        _dockMonitorRect = mi.rcMonitor;
-        _dockWorkRect = mi.rcWork;
+        _dockMonitorRect = miDocked.rcMonitor;
+        _dockWorkRect = miDocked.rcWork;
         _dockWidthPx = widthPx;
         SidebarMode = true;
         _dockSuspended = false;
@@ -244,28 +303,106 @@ public partial class DashboardPopup : Window
         if (!IsVisible && !_dockSuspended)
         {
             Show();
-
-            // WPF can move a newly shown window into the work area. At this
-            // point that area already excludes our app bar, so it shifts the
-            // sidebar left by its own width. Place the shown HWND back on the
-            // shell-approved edge without changing its size or taking focus.
-            SetWindowPos(hwnd, IntPtr.Zero, abd.rc.Left,
-                (int)Math.Round(abd.rc.Top - scale), 0, 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             if (!resuming)
+            {
                 Activate();
+            }
         }
+
+        // WPF can move the window: a newly shown one is shifted into the work
+        // area, and while a DPI is in transition the DIP values convert with
+        // the old scale. Pin the HWND to the shell-approved pixel rect (with
+        // the 1-DIP corner bleed) without taking focus.
+        int bleedPx = (int)Math.Round(scale);
+        bool pinOk = SetWindowPos(hwnd, IntPtr.Zero, abd.rc.Left, abd.rc.Top - bleedPx,
+            abd.rc.Right - abd.rc.Left, abd.rc.Bottom - abd.rc.Top + bleedPx,
+            SWP_NOZORDER | SWP_NOACTIVATE
+        );
+        GetWindowRect(hwnd, out RECT rcFinal);
+        LogDisplay($"DockToSide: pin ok={pinOk} requested=({abd.rc.Left},{abd.rc.Top - bleedPx},{abd.rc.Right},{abd.rc.Bottom}) " +
+                   $"actual=({rcFinal.Left},{rcFinal.Top},{rcFinal.Right},{rcFinal.Bottom}) " +
+                   $"dip=({Width:F1},{Height:F1},{Left:F1},{Top:F1}) scale={scale:F3}"
+        );
+
+        // Store the actual pinned rect (not the requested one) so the drift
+        // check compares against what WPF really produced. WPF's DIP-to-pixel
+        // rounding makes the window a couple of pixels wider than requested,
+        // and comparing against the requested rect would register a "drift"
+        // on every tick and re-dock in a loop. If the pin failed, fall back to
+        // the requested rect so the next tick re-pins it.
+        _dockRectPx = pinOk
+            ? rcFinal
+            : new RECT
+            {
+                Left = abd.rc.Left,
+                Top = abd.rc.Top - bleedPx,
+                Right = abd.rc.Right,
+                Bottom = abd.rc.Bottom
+            };
+        _lastDockUtc = DateTime.UtcNow;
     }
 
     private void CheckRemoteDesktop(object? sender, EventArgs e)
     {
         if (!SidebarMode)
+        {
             return;
+        }
 
         // Keep the strip free even if focus moves to the RDP connection bar
         // or another local window while the fullscreen session is still open.
         if (_dockSuspended && IsFullscreenRemoteDesktop(_fullscreenRemoteDesktop))
+        {
             return;
+        }
+
+        // The OS or a scale transition can invalidate the dock without sending
+        // us a WM_DISPLAYCHANGE: the display configuration changes (an RDP
+        // session takes over the display, a monitor reconnects), or the window
+        // drifts from the shell-approved rect (stale WPF DIP values after a
+        // scale change keep re-applying old coordinates). A raw re-pin is not
+        // enough in that case - WPF's DIP values are stale and move the window
+        // again on the next layout pass. Re-dock from live monitor state
+        // instead. Skip briefly after a re-dock, when the window is mid-resize.
+        if (!_dockSuspended && (DateTime.UtcNow - _lastDockUtc).TotalMilliseconds > 1000)
+        {
+            IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+            bool drifted = GetWindowRect(hwnd, out RECT rc) && rc != _dockRectPx;
+            IntPtr hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            bool displayChanged = hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi) &&
+                (mi.rcMonitor != _dockMonitorRect || mi.rcWork != _dockWorkRect);
+            if (drifted || displayChanged)
+            {
+                LogDisplay($"re-dock: drifted={drifted} displayChanged={displayChanged} " +
+                           $"actual=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom}) expected={_dockRectPx} " +
+                           $"monitor=({mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}) cachedMonitor={_dockMonitorRect} " +
+                           $"work=({mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom}) cachedWork={_dockWorkRect}"
+                );
+                if (displayChanged)
+                {
+                    // The display geometry changed: re-register the app bar on
+                    // the new geometry. Re-reserving the strip makes the shell
+                    // push our window out of it once; DockToSide pins it back.
+                    RemoveAppBar();
+                    _dockedMonitor = IntPtr.Zero;
+                    DockToSide();
+                }
+                else
+                {
+                    // Drift only: the shell pushed the window out of the
+                    // reserved strip, but the geometry is unchanged. Just
+                    // re-pin it. Do NOT re-register the app bar - re-reserving
+                    // the strip is what makes the shell push the window out
+                    // again, which is what causes the oscillation.
+                    SetWindowPos(hwnd, IntPtr.Zero, _dockRectPx.Left, _dockRectPx.Top,
+                        _dockRectPx.Right - _dockRectPx.Left, _dockRectPx.Bottom - _dockRectPx.Top,
+                        SWP_NOZORDER | SWP_NOACTIVATE
+                    );
+                }
+                return;
+            }
+        }
 
         IntPtr foreground = GetForegroundWindow();
         if (IsFullscreenRemoteDesktop(foreground))
@@ -288,10 +425,28 @@ public partial class DashboardPopup : Window
 
     private bool IsFullscreenRemoteDesktop(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd) ||
-            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != _dockedMonitor ||
-            !GetWindowRect(hwnd, out RECT rect))
+        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+        {
             return false;
+        }
+
+        // Compare monitor rects, not handles: display changes invalidate
+        // cached monitor handles.
+        IntPtr m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (m == IntPtr.Zero)
+        {
+            return false;
+        }
+        MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(m, ref mi) || mi.rcMonitor != _dockMonitorRect)
+        {
+            return false;
+        }
+
+        if (!GetWindowRect(hwnd, out RECT rect))
+        {
+            return false;
+        }
 
         // A maximized, windowed RDP client must still respect the sidebar.
         // Fullscreen may cover the monitor outright or start borderless at the
@@ -308,7 +463,9 @@ public partial class DashboardPopup : Window
                                           rect.Right >= _dockMonitorRect.Right - _dockWidthPx - tolerance &&
                                           rect.Bottom >= _dockWorkRect.Bottom - tolerance;
         if (!coversMonitor && !fillsWorkAreaWithoutChrome)
+        {
             return false;
+        }
 
         GetWindowThreadProcessId(hwnd, out uint processId);
         try
@@ -346,10 +503,14 @@ public partial class DashboardPopup : Window
     public void Undock()
     {
         if (!SidebarMode)
+        {
             return;
+        }
 
         if (!_dockSuspended)
+        {
             RemoveAppBar();
+        }
         StopRemoteDesktopWatch();
         _dockedMonitor = IntPtr.Zero;
         SidebarMode = false;
@@ -363,9 +524,18 @@ public partial class DashboardPopup : Window
         // that we are no longer flush against the screen edge.
         RootBorder.Margin = new Thickness(4);
         RootBorder.CornerRadius = new CornerRadius(8);
+        RootBorder.Effect = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            BlurRadius = 12,
+            ShadowDepth = 2,
+            Opacity = 0.5,
+            Color = Colors.Black
+        };
 
         if (IsVisible)
+        {
             PositionNearTray();
+        }
     }
 
     /// <summary>
@@ -375,10 +545,14 @@ public partial class DashboardPopup : Window
     public void ReleaseDock()
     {
         if (!SidebarMode)
+        {
             return;
+        }
 
         if (!_dockSuspended)
+        {
             RemoveAppBar();
+        }
         StopRemoteDesktopWatch();
         _dockedMonitor = IntPtr.Zero;
         SidebarMode = false;
@@ -401,7 +575,9 @@ public partial class DashboardPopup : Window
 
         // Clamp so the top never goes above the work area
         if (Top < workArea.Top)
+        {
             Top = workArea.Top + 4;
+        }
     }
 
     /// <summary>
@@ -412,10 +588,14 @@ public partial class DashboardPopup : Window
     {
         var saved = WindowPositionStore.Load();
         if (saved == null)
+        {
             return false;
+        }
 
         if (!IsPositionOnScreen(saved.Left, saved.Top))
+        {
             return false;
+        }
 
         Left = saved.Left;
         Top = saved.Top;
@@ -441,7 +621,9 @@ public partial class DashboardPopup : Window
         int cy = GetSystemMetrics(SM_CYVIRTUALSCREEN);
 
         if (cx <= 0 || cy <= 0)
+        {
             return true; // Unknown virtual screen; trust the saved value.
+        }
 
         double scale = GetDpiScale();
         double dipX = x / scale;
@@ -456,19 +638,33 @@ public partial class DashboardPopup : Window
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (SidebarMode)
+        {
             return;
+        }
 
         // Only keep the window pinned to the tray corner while the user has not
         // taken control of its position.
         if (IsVisible && !_userMoved)
+        {
             PositionNearTray();
+        }
     }
 
     protected override void OnContentRendered(EventArgs e)
     {
         base.OnContentRendered(e);
         if (!SidebarMode && !_userMoved)
+        {
             PositionNearTray();
+        }
+    }
+
+    private void OnIsVisibleChangedEvent(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            _hasBeenShown = true;
+        }
     }
 
     // ---- Dragging ----------------------------------------------------------
@@ -480,12 +676,16 @@ public partial class DashboardPopup : Window
         while (source != null && !ReferenceEquals(source, sender))
         {
             if (source is Button)
+            {
                 return;
+            }
             source = VisualTreeHelper.GetParent(source);
         }
 
         if (e.ButtonState != MouseButtonState.Pressed)
+        {
             return;
+        }
 
         var before = new Point(Left, Top);
         DragMove();
@@ -503,7 +703,112 @@ public partial class DashboardPopup : Window
     {
         base.OnSourceInitialized(e);
         if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
             source.DpiChanged += OnDpiChanged;
+            source.AddHook(WndProcHook);
+        }
+    }
+
+    // ---- Display change (monitor connect/disconnect, RDP console return) ---
+    //
+    // Monitor hot-plugs and RDP console handoffs broadcast WM_DISPLAYCHANGE.
+    // Such a change invalidates cached monitor handles, drops the shell
+    // app-bar reservation of any monitor that went away, and can leave the
+    // window at a position that no longer exists on the virtual desktop. A
+    // plain DPI change does not cover all of these, so the window is
+    // repositioned after the display configuration settles.
+
+    private const int WM_DISPLAYCHANGE = 0x007E;
+    private DispatcherTimer? _displayChangeTimer;
+    private bool _hasBeenShown;
+
+    private IntPtr WndProcHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_DISPLAYCHANGE)
+        {
+            LogDisplay("WM_DISPLAYCHANGE received");
+
+            // Driver negotiation fires several display changes in quick
+            // succession while a monitor comes back. Act only after the last
+            // one.
+            if (_displayChangeTimer == null)
+            {
+                _displayChangeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+                _displayChangeTimer.Tick += OnDisplaySettled;
+            }
+            _displayChangeTimer.Stop();
+            _displayChangeTimer.Start();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OnDisplaySettled(object? sender, EventArgs e)
+    {
+        _displayChangeTimer?.Stop();
+
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        GetWindowRect(hwnd, out RECT rcNow);
+        LogDisplay($"OnDisplaySettled: hwnd={hwnd} SidebarMode={SidebarMode} suspended={_dockSuspended} " +
+                   $"hasBeenShown={_hasBeenShown} visible={IsVisible} winRectPx=({rcNow.Left},{rcNow.Top},{rcNow.Right},{rcNow.Bottom})"
+        );
+
+        if (SidebarMode)
+        {
+            if (_dockSuspended)
+            {
+                // A fullscreen RDP session holds the console; keep the strip
+                // released and let the RDP watcher re-dock when it ends.
+                _dockedMonitor = IntPtr.Zero;
+                LogDisplay("OnDisplaySettled: exit (dock suspended for RDP)");
+                return;
+            }
+
+            // The cached monitor handle is stale and the app-bar reservation
+            // of a monitor that went away is gone. Re-dock onto a monitor that
+            // still exists.
+            RemoveAppBar();
+            _dockedMonitor = IntPtr.Zero;
+            DockToSide();
+            return;
+        }
+
+        // Floating mode: the OS moves windows off a disconnected monitor on
+        // its own, which WPF does not report back into Left/Top.
+        if (GetWindowRect(hwnd, out RECT rc) && rc.Right > rc.Left && rc.Bottom > rc.Top)
+        {
+            // Left/Top live in the primary-monitor DIP space, so convert the
+            // pixel rect with the system scale (as IsPositionOnScreen does),
+            // not the window's own monitor scale.
+            double scale = GetDpiScale();
+            double dipLeft = rc.Left / scale;
+            double dipTop = rc.Top / scale;
+            if (Math.Abs(dipLeft - Left) > 2 || Math.Abs(dipTop - Top) > 2)
+            {
+                Left = dipLeft;
+                Top = dipTop;
+            }
+        }
+
+        ApplyMaxHeight();
+
+        // Applies to hidden windows too: the floating dashboard's resting
+        // state is hidden (Window_Deactivated), and a hidden user-moved
+        // window whose monitor went away would otherwise stay off the
+        // virtual desktop, and ShowAtTray would show it there.
+        if (!IsPositionOnScreen(Left, Top))
+        {
+            // The window's monitor went away and it ended up off the virtual
+            // desktop. Move it to the tray corner and replace the stale saved
+            // position so it is not restored next launch.
+            _userMoved = false;
+            PositionNearTray();
+            SavePosition();
+            LogDisplay($"OnDisplaySettled: floating window off-screen, moved to tray corner Left={Left} Top={Top}");
+        }
+        else
+        {
+            LogDisplay($"OnDisplaySettled: floating position ok Left={Left} Top={Top}");
+        }
     }
 
     private void OnDpiChanged(object? sender, EventArgs e)
@@ -511,7 +816,9 @@ public partial class DashboardPopup : Window
         if (SidebarMode)
         {
             if (_dockSuspended)
+            {
                 return;
+            }
 
             // Re-dock so the app-bar rect and window size track the new DPI.
             DockToSide();
@@ -531,7 +838,9 @@ public partial class DashboardPopup : Window
         UpdateLayout();
 
         if (!_userMoved)
+        {
             PositionNearTray();
+        }
     }
 
     // ---- Win32 -------------------------------------------------------------
@@ -552,7 +861,8 @@ public partial class DashboardPopup : Window
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
-        int x, int y, int cx, int cy, uint uFlags);
+        int x, int y, int cx, int cy, uint uFlags
+    );
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -598,7 +908,9 @@ public partial class DashboardPopup : Window
     {
         IntPtr hdc = GetDC(IntPtr.Zero);
         if (hdc == IntPtr.Zero)
+        {
             return 1.0;
+        }
         try
         {
             int dpi = GetDeviceCaps(hdc, LOGPIXELSX);
@@ -628,6 +940,17 @@ public partial class DashboardPopup : Window
         public int Top;
         public int Right;
         public int Bottom;
+
+        public static bool operator ==(RECT a, RECT b) =>
+            a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+
+        public static bool operator !=(RECT a, RECT b) => !(a == b);
+
+        public override bool Equals(object? obj) => obj is RECT r && this == r;
+
+        public override int GetHashCode() => HashCode.Combine(Left, Top, Right, Bottom);
+
+        public override string ToString() => $"({Left},{Top},{Right},{Bottom})";
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -670,6 +993,30 @@ public partial class DashboardPopup : Window
     }
 
     /// <summary>
+    /// The monitor to dock on: the one containing the window when it has a
+    /// real position, otherwise the primary monitor. A never-shown window
+    /// sits at the screen origin, where MONITOR_DEFAULTTONEAREST would pick
+    /// whatever monitor covers (0,0) - not necessarily the primary one.
+    /// </summary>
+    private IntPtr ChooseDockMonitor(IntPtr hwnd)
+    {
+        if (_hasBeenShown && GetWindowRect(hwnd, out RECT rc) &&
+            rc.Right > rc.Left && rc.Bottom > rc.Top)
+        {
+            IntPtr m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if (m != IntPtr.Zero)
+            {
+                LogDisplay($"ChooseDockMonitor: window-containing monitor={m} winRect=({rc.Left},{rc.Top},{rc.Right},{rc.Bottom})");
+                return m;
+            }
+        }
+
+        IntPtr primary = GetPrimaryMonitor();
+        LogDisplay($"ChooseDockMonitor: fallback primary={primary}");
+        return primary;
+    }
+
+    /// <summary>
     /// DPI scale (1.0 = 96 DPI) of a specific monitor, falling back to the
     /// system scale if the per-monitor call is unavailable.
     /// </summary>
@@ -678,7 +1025,9 @@ public partial class DashboardPopup : Window
         if (hMonitor != IntPtr.Zero &&
             GetDpiForMonitor(hMonitor, 0, out uint dpiX, out _) == 0 &&
             dpiX > 0)
+        {
             return dpiX / 96.0;
+        }
 
         return GetDpiScale();
     }
@@ -693,11 +1042,49 @@ public partial class DashboardPopup : Window
         {
             var path = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TrayStats", "dock.log");
+                "TrayStats", "dock.log"
+            );
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}\n");
         }
         catch { }
+    }
+
+    /// <summary>
+    /// TEMPORARY diagnostics: traces the display-change repositioning path so we
+    /// can see which branch handles a monitor change (and which one silently
+    /// bails). Remove once the issue is identified. The log is intentionally
+    /// uncapped for the debugging period; removal is tracked as a follow-up.
+    /// </summary>
+    private static void LogDisplay(string message)
+    {
+        try
+        {
+            var path = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "TrayStats", "displaychange.log"
+            );
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private static void LogBoot()
+    {
+        try
+        {
+            var proc = Process.GetCurrentProcess();
+            var file = proc.MainModule?.FileName ?? "?";
+            var mtime = System.IO.File.Exists(file)
+                ? System.IO.File.GetLastWriteTime(file).ToString("yyyy-MM-dd HH:mm:ss")
+                : "?";
+            LogDisplay($"boot: pid={proc.Id} session={proc.SessionId} exe={file} mtime={mtime}");
+        }
+        catch (Exception ex)
+        {
+            LogDisplay("boot: (info unavailable: " + ex.Message + ")");
+        }
     }
 
     private void Window_Deactivated(object? sender, EventArgs e)
@@ -731,7 +1118,9 @@ public partial class DashboardPopup : Window
     private void GpuItem_Click(object sender, MouseButtonEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.DataContext is GpuDisplayModel gpu)
+        {
             gpu.IsExpanded = !gpu.IsExpanded;
+        }
     }
 
     private void RamRow_Click(object sender, MouseButtonEventArgs e)

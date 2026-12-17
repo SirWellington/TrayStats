@@ -62,7 +62,8 @@ public partial class App : Application
         if (!isNew)
         {
             MessageBox.Show("TrayStats is already running.", "TrayStats",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBoxButton.OK, MessageBoxImage.Information
+            );
             Shutdown();
             return;
         }
@@ -108,7 +109,9 @@ public partial class App : Application
 
         // Restore a previously docked sidebar.
         if (_settings.SidebarMode)
+        {
             SetSidebarMode(true);
+        }
 
         _iconTimer = new DispatcherTimer
         {
@@ -273,7 +276,9 @@ public partial class App : Application
         // Uncheck all checkable items in the menu
         foreach (var item in metricMenu.Items.OfType<MenuItem>())
             if (item.IsCheckable && !string.IsNullOrEmpty(item.Header?.ToString()))
+            {
                 item.IsChecked = false;
+            }
 
         // Check the selected one
         var headers = metricMenu.Items.OfType<MenuItem>().ToDictionary(m => m.Header?.ToString()!, m => m);
@@ -295,7 +300,9 @@ public partial class App : Application
         }
 
         if (_viewModel != null)
+        {
             _viewModel.NeedsGpuInBackground = metric == TrayMetric.GPU;
+        }
 
         SaveSettings();
     }
@@ -336,7 +343,9 @@ public partial class App : Application
                     // Update check states
                     foreach (var m in metricMenu.Items.OfType<MenuItem>())
                         if (m.IsCheckable && !string.IsNullOrEmpty(m.Header?.ToString()))
+                        {
                             m.IsChecked = false;
+                        }
                     item.IsChecked = true;
                     SaveSettings();
                 };
@@ -350,7 +359,9 @@ public partial class App : Application
         // Insert GPU items after CPU, before separator + RAM
         int insertIndex = 1; // After "CPU" at index 0
         for (int i = 0; i < _gpuMenuItems.Length; i++)
+        {
             metricMenu.Items.Insert(insertIndex + i, _gpuMenuItems[i]);
+        }
     }
 
     private void SetIconStyle(IconStyle style, params MenuItem[] items)
@@ -383,7 +394,9 @@ public partial class App : Application
     {
         _themeManager.SetMode(mode);
         for (int i = 0; i < items.Length; i++)
+        {
             items[i].IsChecked = i == (int)mode;
+        }
         _settings.Theme = mode;
         SaveSettings();
     }
@@ -412,7 +425,9 @@ public partial class App : Application
     {
         _settings = SettingsStore.Load();
         if (!Enum.IsDefined(_settings.Theme))
+        {
             _settings.Theme = ThemeMode.System;
+        }
         _iconStyle = _settings.IconStyle;
         _trayMetric = _settings.TrayMetric;
         _keepVisible = _settings.KeepVisible;
@@ -469,14 +484,20 @@ public partial class App : Application
     private async Task ConfigureMqttAsync()
     {
         if (_viewModel is null || _mqttPublisher is null)
+        {
             return;
+        }
 
         var window = new MqttSettingsWindow(_settings);
         if (_popup is { IsVisible: true })
+        {
             window.Owner = _popup;
+        }
 
         if (window.ShowDialog() != true)
+        {
             return;
+        }
 
         _settings.MqttEnabled = window.MqttEnabled;
         _settings.MqttDeviceNamePinned = window.DeviceNamePinned;
@@ -492,7 +513,9 @@ public partial class App : Application
     private void OnMqttStatusChanged(string status)
     {
         if (_mqttStatusMenuItem is null)
+        {
             return;
+        }
 
         Dispatcher.BeginInvoke(() => _mqttStatusMenuItem.Header = $"MQTT: {status}");
     }
@@ -511,7 +534,9 @@ public partial class App : Application
             _dashboardOpen = true;
             _viewModel?.SetDashboardActive(true);
             if (!_popup.IsDockSuspended)
+            {
                 _popup.Activate();
+            }
             return;
         }
 
@@ -564,7 +589,9 @@ public partial class App : Application
         if (_viewModel == null) return 0;
 
         if (_trayMetric == TrayMetric.GPU && _viewModel.SelectedTrayGpuIndex < _viewModel.Gpus.Count)
+        {
             return (float)_viewModel.Gpus[_viewModel.SelectedTrayGpuIndex].Data.CoreLoad;
+        }
 
         return _trayMetric switch
         {
@@ -598,7 +625,9 @@ public partial class App : Application
     {
         // Also catches Windows theme changes while the dashboard is hidden.
         if (_themeManager.Mode == ThemeMode.System)
+        {
             _themeManager.Refresh();
+        }
 
         if (_trayIcon == null || _viewModel == null) return;
 
@@ -617,8 +646,12 @@ public partial class App : Application
 
             // Rebuild GPU menu items if GPU count changed
             if (_gpuMenuItems == null || _gpuMenuItems.Length != _viewModel.Gpus.Count)
+            {
                 if (_trayIcon.ContextMenu is ContextMenu cm)
+                {
                     BuildGpuMenuItems(cm.Items.OfType<MenuItem>().FirstOrDefault(m => m.Header?.ToString() == "Tray Metric")!);
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -638,7 +671,9 @@ public partial class App : Application
         _trayIcon.Icon = newIcon;
         _currentHIcon = newIcon.Handle;
         if (old != IntPtr.Zero)
+        {
             DestroyIcon(old);
+        }
     }
 
     private void ReleaseTrayIconHandle()
@@ -674,7 +709,8 @@ public partial class App : Application
                 FileName = exePath,
                 UseShellExecute = true,
                 Verb = "runas"
-            });
+            }
+            );
 
             ExitApp();
         }

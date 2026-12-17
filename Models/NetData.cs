@@ -49,22 +49,34 @@ public partial class NetData : ObservableObject
     public static string FormatSpeed(double bytesPerSec)
     {
         if (bytesPerSec < 1024)
+        {
             return $"{bytesPerSec:F0} B/s";
+        }
         if (bytesPerSec < 1024 * 1024)
+        {
             return $"{bytesPerSec / 1024:F1} KB/s";
+        }
         if (bytesPerSec < 1024 * 1024 * 1024)
+        {
             return $"{bytesPerSec / (1024 * 1024):F1} MB/s";
+        }
         return $"{bytesPerSec / (1024 * 1024 * 1024):F2} GB/s";
     }
 
     public static string FormatBytes(long bytes)
     {
         if (bytes < 1024)
+        {
             return $"{bytes} B";
+        }
         if (bytes < 1024 * 1024)
+        {
             return $"{bytes / 1024.0:F1} KB";
+        }
         if (bytes < 1024L * 1024 * 1024)
+        {
             return $"{bytes / (1024.0 * 1024):F1} MB";
+        }
         return $"{bytes / (1024.0 * 1024 * 1024):F2} GB";
     }
 }

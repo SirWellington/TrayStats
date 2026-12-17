@@ -45,7 +45,9 @@ public sealed class WeatherService : IMonitorService
     private async void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             return;
+        }
 
         try
         {
@@ -74,7 +76,9 @@ public sealed class WeatherService : IMonitorService
                 _locationResolved = true;
 
                 if (root.TryGetProperty("city", out var city))
+                {
                     Data.City = city.GetString() ?? "Unknown";
+                }
             }
         }
         catch
@@ -146,7 +150,8 @@ public sealed class WeatherService : IMonitorService
                         WeatherIcon = ico,
                         WeatherIconColor = clr,
                         PrecipitationProbability = precip.HasValue ? precip.Value[i].GetInt32() : 0
-                    });
+                    }
+                    );
                 }
 
                 Data.LatestForecast = forecast;

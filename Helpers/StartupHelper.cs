@@ -22,7 +22,9 @@ public static class StartupHelper
         {
             var exePath = Environment.ProcessPath;
             if (!string.IsNullOrEmpty(exePath))
+            {
                 key.SetValue(AppName, $"\"{exePath}\"");
+            }
         }
         else
         {

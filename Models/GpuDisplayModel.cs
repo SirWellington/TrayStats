@@ -24,16 +24,22 @@ public partial class GpuDisplayModel : ObservableObject
         StrokeBrush = new SolidColorBrush(Color.FromArgb(255, 
             Convert.ToByte(colorHex.Substring(1, 2), 16),
             Convert.ToByte(colorHex.Substring(3, 2), 16),
-            Convert.ToByte(colorHex.Substring(5, 2), 16)));
+            Convert.ToByte(colorHex.Substring(5, 2), 16)
+        )
+        );
 
         for (int i = 0; i < 60; i++)
+        {
             _sparklineValues.Add(0);
+        }
     }
 
     public void PushValue(double value)
     {
         if (_sparklineValues.Count >= 60)
+        {
             _sparklineValues.RemoveAt(0);
+        }
         _sparklineValues.Add(value);
     }
 }

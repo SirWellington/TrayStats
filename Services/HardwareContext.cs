@@ -49,7 +49,9 @@ public sealed class HardwareContext : IDisposable
     {
         SpinWait spin = default;
         while (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             spin.SpinOnce();
+        }
         try
         {
             _computer.IsGpuEnabled = enabled;
@@ -64,7 +66,9 @@ public sealed class HardwareContext : IDisposable
     public void ForceUpdate()
     {
         if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             return;
+        }
 
         try
         {
@@ -104,7 +108,9 @@ public sealed class HardwareContext : IDisposable
     private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+        {
             return;
+        }
 
         try
         {
