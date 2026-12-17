@@ -791,7 +791,11 @@ public partial class DashboardPopup : Window
 
         ApplyMaxHeight();
 
-        if (IsVisible && !IsPositionOnScreen(Left, Top))
+        // Applies to hidden windows too: the floating dashboard's resting
+        // state is hidden (Window_Deactivated), and a hidden user-moved
+        // window whose monitor went away would otherwise stay off the
+        // virtual desktop, and ShowAtTray would show it there.
+        if (!IsPositionOnScreen(Left, Top))
         {
             // The window's monitor went away and it ended up off the virtual
             // desktop. Move it to the tray corner and replace the stale saved
