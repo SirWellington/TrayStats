@@ -34,6 +34,13 @@ public class DisplayChangeTests : IDisposable
 
     private string? _savedPositionJson;
 
+    public DisplayChangeTests()
+    {
+        // Back up the real window.json for every test so Dispose restores it
+        // instead of deleting the user's saved position.
+        BackupPositionFile();
+    }
+
     public void Dispose() => TryRestorePositionFile();
 
     [Fact]
@@ -99,7 +106,6 @@ public class DisplayChangeTests : IDisposable
     [Fact]
     public void FloatingWindowOffScreen_IsMovedBackToTrayCorner()
     {
-        BackupPositionFile();
         RunSta(() =>
         {
             var popup = new DashboardPopup();
@@ -123,7 +129,6 @@ public class DisplayChangeTests : IDisposable
             popup.Close();
         }
         );
-        TryRestorePositionFile();
     }
 
     // ---- shared STA thread -------------------------------------------------
