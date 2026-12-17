@@ -776,9 +776,12 @@ public partial class DashboardPopup : Window
         // its own, which WPF does not report back into Left/Top.
         if (GetWindowRect(hwnd, out RECT rc) && rc.Right > rc.Left && rc.Bottom > rc.Top)
         {
-            DpiScale dpi = VisualTreeHelper.GetDpi(this);
-            double dipLeft = rc.Left / dpi.DpiScaleX;
-            double dipTop = rc.Top / dpi.DpiScaleY;
+            // Left/Top live in the primary-monitor DIP space, so convert the
+            // pixel rect with the system scale (as IsPositionOnScreen does),
+            // not the window's own monitor scale.
+            double scale = GetDpiScale();
+            double dipLeft = rc.Left / scale;
+            double dipTop = rc.Top / scale;
             if (Math.Abs(dipLeft - Left) > 2 || Math.Abs(dipTop - Top) > 2)
             {
                 Left = dipLeft;
