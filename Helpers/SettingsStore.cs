@@ -40,6 +40,7 @@ public class Settings
 
     public bool MqttEnabled { get; set; }
     public string MqttDeviceName { get; set; } = Environment.MachineName;
+    public bool MqttDeviceNamePinned { get; set; }
     public string MqttHost { get; set; } = "127.0.0.1";
     public int MqttPort { get; set; } = 1883;
     public string MqttUsername { get; set; } = string.Empty;
@@ -69,28 +70,62 @@ public static class SettingsStore
     {
         try
         {
-            if (!File.Exists(FilePath))
+            Settings settings;
+            if (File.Exists(FilePath))
             {
-                return new Settings();
+                var json = File.ReadAllText(FilePath);
+                settings = JsonSerializer.Deserialize<Settings>(json) ?? new Settings();
+            }
+            else
+            {
+                settings = new Settings();
             }
 
-            var json = File.ReadAllText(FilePath);
-            var settings = JsonSerializer.Deserialize<Settings>(json) ?? new Settings();
             settings.MqttPassword = Unprotect(settings.MqttPasswordProtected);
-            if (string.IsNullOrWhiteSpace(settings.MqttDeviceName))
-            {
-                settings.MqttDeviceName = Environment.MachineName;
-            }
             if (string.IsNullOrWhiteSpace(settings.MqttDeviceId))
             {
                 settings.MqttDeviceId = Guid.NewGuid().ToString("N");
             }
+
+            if (SyncMqttDeviceName(settings))
+            {
+                Save(settings);
+            }
+
             return settings;
         }
         catch
         {
             return new Settings();
         }
+    }
+
+    /// <summary>
+    /// Resolves the MQTT device name: a pinned custom name is kept as-is,
+    /// otherwise the name tracks the Windows machine name. Returns true
+    /// when the stored name was changed.
+    /// </summary>
+    private static bool SyncMqttDeviceName(Settings settings)
+    {
+        if (settings.MqttDeviceNamePinned)
+        {
+            if (string.IsNullOrWhiteSpace(settings.MqttDeviceName))
+            {
+                // A pinned name must not be empty; fall back to tracking the PC name.
+                settings.MqttDeviceNamePinned = false;
+                settings.MqttDeviceName = Environment.MachineName;
+                return true;
+            }
+            return false;
+        }
+
+        if (settings.MqttDeviceName == Environment.MachineName)
+        {
+            return false;
+        }
+
+        settings.MqttDeviceName = Environment.MachineName;
+        return true;
     }
 
     public static void Save(Settings settings)

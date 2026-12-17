@@ -115,6 +115,8 @@
         <StackPanel Grid.Row="3" Margin="0,0,0,8">
             <TextBlock Text="Home Assistant device name" Margin="0,0,0,4" Foreground="{DynamicResource TextSecondary}"/>
             <TextBox x:Name="DeviceNameTextBox" Height="28" Padding="5,3"/>
+            <TextBlock Margin="0,4,0,0" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                       Text="Leave blank to follow the PC name automatically."/>
         </StackPanel>
 
         <StackPanel Grid.Row="4" Margin="0,0,0,8">

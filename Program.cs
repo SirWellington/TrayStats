@@ -61,7 +61,9 @@ public static class Program
 
         var settings = SettingsStore.Load();
         settings.MqttEnabled = true;
-        settings.MqttDeviceName = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName.Trim();
+        var pinnedDeviceName = deviceName?.Trim() ?? string.Empty;
+        settings.MqttDeviceNamePinned = !string.IsNullOrWhiteSpace(pinnedDeviceName);
+        settings.MqttDeviceName = settings.MqttDeviceNamePinned ? pinnedDeviceName : Environment.MachineName;
         settings.MqttHost = host.Trim();
         settings.MqttPort = port;
         settings.MqttUsername = username.Trim();

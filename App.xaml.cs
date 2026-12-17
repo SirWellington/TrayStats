@@ -500,7 +500,8 @@ public partial class App : Application
         }
 
         _settings.MqttEnabled = window.MqttEnabled;
-        _settings.MqttDeviceName = window.DeviceName;
+        _settings.MqttDeviceNamePinned = window.DeviceNamePinned;
+        _settings.MqttDeviceName = window.DeviceNamePinned ? window.DeviceName : Environment.MachineName;
         _settings.MqttHost = window.BrokerHost;
         _settings.MqttPort = window.BrokerPort;
         _settings.MqttUsername = window.Username;
