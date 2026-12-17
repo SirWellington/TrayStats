@@ -1046,7 +1046,8 @@ public partial class DashboardPopup : Window
     /// <summary>
     /// TEMPORARY diagnostics: traces the display-change repositioning path so we
     /// can see which branch handles a monitor change (and which one silently
-    /// bails). Remove once the issue is identified.
+    /// bails). Remove once the issue is identified. The log is intentionally
+    /// uncapped for the debugging period; removal is tracked as a follow-up.
     /// </summary>
     private static void LogDisplay(string message)
     {
