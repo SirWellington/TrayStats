@@ -17,7 +17,9 @@ internal sealed class ProcessNetworkSampler : IDisposable
     private TraceEventSession? _session;
     private Task? _reader;
     private Task? _startup;
-    private bool _stopRequested;
+    // Bumped by every Start and Stop so a starter sleeping between
+    // retries can detect that it has been superseded and bail out.
+    private int _startGeneration;
     private long _lastSample;
     private volatile string _status = "Collecting application network activity…";
 
@@ -40,9 +42,9 @@ internal sealed class ProcessNetworkSampler : IDisposable
                 _lastSample = Stopwatch.GetTimestamp();
             }
 
-            _stopRequested = false;
+            int generation = ++_startGeneration;
             _status = "Starting application network tracking…";
-            _startup = Task.Run(() => StartSession());
+            _startup = Task.Run(() => StartSession(generation));
         }
     }
 
@@ -50,14 +52,14 @@ internal sealed class ProcessNetworkSampler : IDisposable
     // ERROR_NOT_ENOUGH_MEMORY, for example right after an RDP handoff while
     // the kernel is churning session resources. Retry with a growing delay
     // before giving up.
-    private void StartSession()
+    private void StartSession(int generation)
     {
         const int maxAttempts = 5;
         for (int attempt = 1; ; attempt++)
         {
             lock (_lifecycleLock)
             {
-                if (_stopRequested) return;
+                if (generation != _startGeneration) return;
             }
 
             try
@@ -206,7 +208,7 @@ internal sealed class ProcessNetworkSampler : IDisposable
     {
         lock (_lifecycleLock)
         {
-            _stopRequested = true;
+            _startGeneration++;
             _startup = null;
             _session?.Dispose();
             _session = null;
