@@ -52,13 +52,14 @@ public class DisplayChangeTests : IDisposable
             popup.DockToSide();
 
             Native.Rect rc = Native.GetWindowRect(Handle(popup));
-            (double workRightPx, double workBottomPx, _) = WorkAreaInPixels(popup);
+            (double workRightPx, double workBottomPx, double scale) = WorkAreaInPixels(popup);
+            int bleed = (int)Math.Round(scale); // the 1-DIP dock bleed, in px
 
             Assert.True(Math.Abs(rc.Right - workRightPx) <= 2,
                 $"Right edge {rc.Right} should be at the work-area right edge {workRightPx:F1}"
             );
-            Assert.True(Math.Abs(rc.Bottom - workBottomPx) <= 2,
-                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1}"
+            Assert.True(rc.Bottom - workBottomPx <= bleed + 1 && workBottomPx - rc.Bottom <= 2,
+                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1} (bleed {bleed}px)"
             );
             Assert.True(rc.Top <= 2, $"Top {rc.Top} should be at the screen top");
             Assert.True(rc.Right - rc.Left > 200, "Sidebar should have a sensible width");
@@ -87,14 +88,15 @@ public class DisplayChangeTests : IDisposable
             InvokeDisplaySettled(popup);
 
             Native.Rect rc = Native.GetWindowRect(Handle(popup));
-            (double workRightPx, double workBottomPx, _) = WorkAreaInPixels(popup);
+            (double workRightPx, double workBottomPx, double scale) = WorkAreaInPixels(popup);
+            int bleed = (int)Math.Round(scale); // the 1-DIP dock bleed, in px
 
             Assert.True(rc.Left >= 0, $"Left {rc.Left} should be back on the virtual desktop");
             Assert.True(Math.Abs(rc.Right - workRightPx) <= 2,
                 $"Right edge {rc.Right} should be at the work-area right edge {workRightPx:F1}"
             );
-            Assert.True(Math.Abs(rc.Bottom - workBottomPx) <= 2,
-                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1}"
+            Assert.True(rc.Bottom - workBottomPx <= bleed + 1 && workBottomPx - rc.Bottom <= 2,
+                $"Bottom edge {rc.Bottom} should be at the work-area bottom {workBottomPx:F1} (bleed {bleed}px)"
             );
 
             popup.ReleaseDock();
