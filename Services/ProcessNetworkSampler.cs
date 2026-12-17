@@ -75,6 +75,15 @@ internal sealed class ProcessNetworkSampler : IDisposable
                 }
                 lock (_lifecycleLock)
                 {
+                    // Stop() may have run since the loop check above, which
+                    // would make this starter stale. A stale starter must not
+                    // publish a live session: it would leak the kernel trace
+                    // session and race the new starter over _session.
+                    if (generation != _startGeneration)
+                    {
+                        session.Dispose();
+                        return;
+                    }
                     _session = session;
                 }
                 try
