@@ -285,20 +285,26 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         AddNumber(entities, "network_downloaded_session", "Network Downloaded This Session", network.TotalDownloaded, "B", "data_size");
         AddNumber(entities, "network_uploaded_session", "Network Uploaded This Session", network.TotalUploaded, "B", "data_size");
 
-        var processes = TopProcesses.Select(process => new Dictionary<string, object?>
+        Func<ProcessInfo, Dictionary<string, object?>> processFields = process => new Dictionary<string, object?>
         {
             ["name"] = process.Name,
             ["cpu_percent"] = process.CpuPercent,
             ["memory_mb"] = process.MemoryMb,
             ["memory_percent"] = process.MemoryPercent,
             ["instances"] = process.InstanceCount
-        }).ToArray();
+        };
+        var processes = TopProcesses.Select(processFields).ToArray();
+        var memoryProcesses = TopMemoryProcesses.Select(processFields).ToArray();
         entities.Add(new MqttEntityState(
             "top_process",
             "Top CPU Process",
             processes.FirstOrDefault() is { } topProcess ? (string)topProcess["name"]! : "None",
             Icon: "mdi:application-cog",
-            Attributes: new Dictionary<string, object?> { ["processes"] = processes }
+            Attributes: new Dictionary<string, object?>
+            {
+                ["processes"] = processes,
+                ["memory_processes"] = memoryProcesses
+            }
         )
         );
 
